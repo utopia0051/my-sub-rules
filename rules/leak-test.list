@@ -4,6 +4,25 @@
 # 用途：测试防泄露时让这些站统一走节点出口，看到一致的节点 IP、不暴露真实 IP。
 # 整理自 cmliu/ACL4SSR 的 CoaxTheKid.list，已剔除其中的 STUN 服务器条目
 # （STUN 由 🔒 隐私防护分组 REJECT，不在此走代理，避免与防 WebRTC 泄露冲突）。
+#
+# 【判据：检测站必须走代理，不能直连】
+# 直连拿到的是你的真实国内出口 IP，检测页面会显示"未泄露"—— 因为它看到的
+# 就是本机 IP，无从对比。只有让检测站本身也走节点，页面显示的 IP 才等于节点 IP，
+# 此时若页面里出现任何国内 IP，那才是真实泄露。所以本表的语义不是"加速访问"，
+# 而是"建立可信的对照基准"。
+# 已知与社区规则的分歧：Aethersailor/Custom_OpenClash_Rules 把 ifconfig.co /
+# api.myip.com 放进直连表，本仓库反向处理，理由如上。
+#
+# 【本表的上游线索（无整表镜像，逐条人工挑选）】
+#   - cmliu/ACL4SSR 的 CoaxTheKid.list（初始 31 条的来源，已剔除其中的 STUN 条目）
+#   - Aethersailor/Custom_OpenClash_Rules  rule/Custom_Direct.list（2026-08-14 采集）
+#     https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct.list
+#     从中取 ifconfig.co 与 myip.com（作者放直连，我们反向送代理）。
+#     同批的 natchecker.com 刻意不取：它依赖 STUN 探测，而本仓库已 REJECT 全部
+#     STUN（见 rules/stun.list），加了也测不出东西。
+#   新增检测站时的判据：只要它会回显"你的 IP"，就应该进本表走代理；
+#   若它同时也在 geosite:cn 里，记得去 base 的 nameserver-policy 补一条境外 DoH
+#   （否则用国内 DoH 解析一个走代理的域名，等于 DNS 泄露）。
 # ===================================================================
 
 # --- 泄露/指纹检测站 ---
@@ -29,6 +48,9 @@ DOMAIN-SUFFIX,ipapi.co
 DOMAIN-SUFFIX,ip-api.com
 DOMAIN-SUFFIX,ipinfo.io
 DOMAIN-SUFFIX,ifconfig.me
+DOMAIN-SUFFIX,ifconfig.co
+# myip.com 用 DOMAIN-SUFFIX 一条覆盖 api.myip.com 与 www.myip.com 两个入口
+DOMAIN-SUFFIX,myip.com
 DOMAIN-SUFFIX,ip.sb
 DOMAIN-SUFFIX,ipify.org
 DOMAIN-SUFFIX,whatismyip.com

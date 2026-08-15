@@ -1,0 +1,42 @@
+# ===================================================================
+# tunnel-direct.list —— 组网 / 隧道工具直连
+# 绑定分组：🎯 全球直连（basic.ini 为 DIRECT）
+#
+# 【为什么需要这张表】
+# Cloudflare Tunnel、Tailscale 这类工具自己就是加密隧道，再套一层代理会：
+#   · 握手失败或反复重连（隧道协议对 RTT 与 UDP 直通敏感）
+#   · 打洞失败退化成中继，延迟成倍上升
+# 它们的流量本来就是端到端加密的，直连不损隐私。
+#
+# 【为什么必须手动加】
+# 这几条是端口与 IP 段规则，不是域名 —— geosite/geoip 分类里没有对应条目，
+# 而 cnip（geoip:cn）也不含 Cloudflare 的锚点段。实测本仓库 1592 条 IP 规则
+# 对下列网段的覆盖数为 0。
+#
+# 线索来自 Aethersailor/Custom_OpenClash_Rules 的 Custom_Direct.list
+# （每条的用途注释即来自该表原文）。
+#
+# ⚠️ 刻意【不】采用该项目的 Custom_Port_Direct.yaml：那三条是
+#      DST-PORT,1-79 / 81-442 / 444-65535 —— 等于"除 80/443 外全部直连"。
+#    它会把我们防 WebRTC 泄露的 DST-PORT,3478 / 5349 / 19302-19309 全部放行，
+#    与本仓库的防泄露设计直接冲突。任何时候都不要引入这类全端口直连规则。
+# ===================================================================
+
+# --- Cloudflare Tunnel（cloudflared）---
+#   7844 是 cloudflared 与边缘建立控制连接的端口；198.41.192.0/24 与
+#   198.41.200.0/24 是 Cloudflare 的 Tunnel 锚点段（AS13335，实测不在 geoip:cn）。
+#   三条是一套，缺一条隧道就可能建不起来。
+DST-PORT,7844
+IP-CIDR,198.41.192.0/24,no-resolve
+IP-CIDR,198.41.200.0/24,no-resolve
+
+# --- Tailscale ---
+#   41641 是 tailscaled 的 WireGuard 监听端口。注意这是 SRC-PORT（源端口）——
+#   本仓库其余全部是 DST-PORT，这是唯一一条源端口规则。
+#   走代理会导致 NAT 打洞失败，节点间退化为 DERP 中继转发。
+SRC-PORT,41641
+
+# --- FinalShell ---
+#   5.5.5.5 是 FinalShell 的授权/心跳校验地址，走代理会导致校验超时、
+#   启动时卡在"正在验证"。
+IP-CIDR,5.5.5.5/32,no-resolve

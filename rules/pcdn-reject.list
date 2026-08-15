@@ -1,0 +1,58 @@
+# ===================================================================
+# pcdn-reject.list —— PCDN / P2P 上传劫持拦截 + 补漏的运营商 DNS 劫持地址（8 条）
+# 绑定分组：🛑 广告拦截（REJECT）
+#          basic.ini 没有广告分组，那份挂 🔒 隐私防护（首选项同为 REJECT）
+#
+# 【这张表为什么独立存在】
+# 它拦的既不是广告也不是追踪，而是"视频网站偷用你的上行带宽替它做内容分发"。
+# 国内视频平台（B站、斗鱼、快手、腾讯游戏）的客户端会内置 PCDN 模块，把你的
+# 机器变成边缘节点：上行被占满导致全屋网络卡顿，还可能触发运营商的家宽异常
+# 判定。这类域名在广告表里收得零散，语义上也不属于广告，故单列。
+#
+# 线索来自 SukkaW/Surge 的 Clash/non_ip/reject-no-drop.txt（他用 REJECT-NO-DROP
+# 是因为 Surge 支持该策略；mihomo 只有 REJECT，效果等价——拒绝连接而非丢包）。
+# 该表 43 条里本仓库已覆盖 29 条（AdvertisingLite / AdRules / China.list 里有），
+# 剩余条目逐个用 AliDNS DoH 验活后只留下面 4 条：
+#   刻意剔除的死域名：bvmlt.top / ppio.cloud / nexusedgeio.com（均无 A 记录）
+#   刻意剔除的 DOMAIN-WILDCARD：mihomo 不支持该规则类型（p2p*.qq.com 等 6 条），
+#     其对应的具体主机 stun.douyucdn.cn / stun1.douyucdn.cn 已被广告表收录
+# ===================================================================
+
+# --- PCDN 上传劫持（4 条）---
+#   tianwenca.com     解析 123.182.51.113，天文 CA 系 PCDN 调度
+#   ietheivaicai.com  解析 47.101.59.15（阿里云上海），随机串域名是 PCDN 常见特征
+DOMAIN-SUFFIX,tianwenca.com
+DOMAIN-SUFFIX,ietheivaicai.com
+#   B 站 PCDN 回源节点。注意这两条【必须精确匹配】：父域 bilivideo.com 被
+#   mirror/China.list 收为直连，若不点名，B 站就能正常拿你的上行做分发。
+#   upos-sz-302 前缀里的 kodo=七牛、ppio=PPIO，都是第三方 P2P 分发商。
+DOMAIN,upos-sz-302kodo.bilivideo.com
+DOMAIN,upos-sz-302ppio.bilivideo.com
+#   B 站 PCDN 调度总入口（线索来自 AIsouler/MyClash，他用 hosts 映射 0.0.0.0）。
+#   ⚠️ 这是本仓库实测存在的真实漏洞，不是冗余补充：
+#     AdvertisingLite 里【没有】任何 bilivideo 条目，geosite:category-ads-all
+#     也没有，只有 mirror/AdRules.list 有（DOMAIN-SUFFIX,mcdn.bilivideo.cn/.com）
+#     —— 而除 sub-rules-adblock.ini 外没有配置引用 AdRules。所以在
+#     openclash.ini / basic.ini 等 7 份配置里，mcdn.bilivideo.com 一路落到
+#     China.list 的 DOMAIN-SUFFIX,bilivideo.com 或 RULE-SET,cn 直连，
+#     B 站客户端照旧拿你的上行做内容分发。
+#   实测 mcdn.bilivideo.com 解析到 58.243.177.130-139（江苏联通边缘节点），
+#   确认是 PCDN 调度而非普通点播 CDN；.cn 版当前无 A 记录但保留以防启用。
+#   用规则表而不是 hosts 黑洞：命中后可以在面板上把 🛑 广告拦截 一键切回 DIRECT，
+#   hosts 映射 0.0.0.0 做不到这一点。
+DOMAIN-SUFFIX,mcdn.bilivideo.com
+DOMAIN-SUFFIX,mcdn.bilivideo.cn
+
+# 注：同一上游里的 stun.smartgslb.com 刻意【不】放这里，而是进 rules/stun.list ——
+#     它属于 WebRTC 防泄露，要跟着 🔒 隐私防护 分组走。那个分组可以在视频会议
+#     异常时整体切到 DIRECT 或节点，放进广告组就失去了这个开关。
+#
+# --- 运营商 DNS 劫持返回地址（2 条）---
+#   来源 SukkaW/Surge 的 Clash/ip/reject.txt（Anti Bogus Domain，761 条）。
+#   那 761 条里只有 42 条是带 no-resolve 的"国内 DNS 投毒返回地址"，其余 719 条
+#   是境外广告/僵尸网络控制端 IP（我们的流量不会主动去连，收了是白占内存）。
+#   42 条中 40 条已被 AdvertisingLite 与 Lan.list 覆盖，只漏了下面这 2 个。
+#   作用：运营商对不存在的域名返回这些 IP 塞广告页，命中即拒绝。
+#   本仓库原有的 mirror/Hijacking.list 只有 2 条 IP 规则，这里算是给它补齐。
+IP-CIDR,175.6.223.15/32,no-resolve
+IP-CIDR,221.228.32.13/32,no-resolve

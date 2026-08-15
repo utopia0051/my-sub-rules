@@ -4,8 +4,12 @@
 # 【适用范围】仅供 6 份走镜像表的配置引用：
 #   sub-rules.ini / sub-rules-adblock.ini / shadowrocket.ini /
 #   jichang-rules.ini / dangevip-rules.ini / basic.ini
-#   openclash.ini 不引用本表 —— 它用 GEOSITE,cn，本表 58 条它已全部覆盖，
-#   挂上去是纯冗余。详见文末〔为什么拆成两个文件〕。
+#   两份 openclash 配置不引用本表 —— 它们用 cn.mrs，实测 58 条里有 57 条已被覆盖，
+#   唯一漏网的 snssdk.com 已在 openclash.ini / openclash-jichang.ini 的第 9.5 段
+#   单条内联（`ruleset=🎯 全球直连,[]DOMAIN-SUFFIX,snssdk.com`），位置在广告段之后。
+#   ⚠️ 那一条必须留在广告段之后：category-ads-all 收了 9 条 snssdk.com 子域
+#     （i. / mcs. / bds. / extlog. / ctobsnssdk / pangolin.* 等穿山甲广告埋点），
+#     排在广告段之前会把它们全部放行。同理它不能写进 custom-direct.list（那张表在第 2 段）。
 #
 # 【为什么需要这张表】
 # 规则表里原本有三处把抖音直播流量送去了代理，规则模式下看直播因此卡顿：

@@ -1,0 +1,27 @@
+# 本仓库的产物全部由 Linux 侧程序消费（subconverter / mihomo / OpenWrt shell），
+# 一律以 LF 入库并以 LF 检出，不受各人 core.autocrlf 设置影响。
+# 没有这个文件时，Windows 上 core.autocrlf=true 会在检出时把 LF 改成 CRLF，
+# 而 Python 脚本若不带 newline="" 又会写回 LF，制造出 CRLF/LF 混合的脏文件。
+* text=auto eol=lf
+
+# 明确列出关键类型，便于阅读
+*.ini   text eol=lf
+*.list  text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.conf  text eol=lf
+*.txt   text eol=lf
+*.md    text eol=lf
+*.py    text eol=lf
+*.ps1   text eol=lf
+*.sh    text eol=lf
+
+# 二进制，别碰
+*.mrs   binary
+*.mmdb  binary
+*.dat   binary
+*.zip   binary
+*.gz    binary
+*.png   binary
+*.jpg   binary
+*.ico   binary

@@ -1,0 +1,79 @@
+# ===================================================================
+# mirror-cdn-direct.list —— GitHub / Docker / HuggingFace 国内加速站直连
+# 绑定分组：🎯 全球直连（basic.ini 为 DIRECT）
+#
+# 【为什么需要这张表】
+# 这些域名是"国内志愿者搭的 GitHub/Docker/HF 反向代理"，服务器本身多在国内或
+# 香港，但域名全是 .com / .top / .cc / .live 之类境外后缀 ——
+#   · geosite:cn（cn.mrs）不收，因为不是 .cn 也不在大陆域名白名单里
+#   · geolocation-!cn（proxy.mrs）也不收，因为它不是被墙站点
+# 两张清单都不落，于是一路落到 FINAL 走代理组。结果是"用机场流量去访问
+# 国内加速站，再由加速站去拉 GitHub" —— 绕了一圈，比直接走代理拉 GitHub 更慢，
+# 还白烧机场流量。实测本仓库全部表对这 17 条的覆盖数为 0。
+#
+# 【上游来源与复查方式】
+#   上游：Aethersailor/Custom_OpenClash_Rules  rule/Custom_Direct.list
+#   URL ：https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct.list
+#   采集：2026-08-14（上游当时 699 条）
+#   本表【不】登记进 rules/mirror/MANIFEST.txt，因为它不是整表镜像，而是从上游
+#   699 条里人工挑出的 17 条子集 —— sync-mirror.py 覆盖它会把筛选结果冲掉。
+#
+#   复查步骤（建议每半年一次，或发现某镜像站打不开时）：
+#     1. 拉上游最新版，与本表比对新增的镜像站域名：
+#        curl -s <上面的 URL> | grep -Ei "gh|git|docker|hub|hf-" 
+#     2. 对本表现有 17 条验活（NXDOMAIN 就是站点下线，直接删）：
+#        for d in $(grep -oP '(?<=DOMAIN-SUFFIX,).*' rules/mirror-cdn-direct.list); do
+#          echo -n "$d "; curl -s -H "accept: application/dns-json" \
+#            "https://223.5.5.5/resolve?name=$d&type=A" | grep -o '"Status":[0-9]*'
+#        done
+#        Status:0 且有 Answer = 存活；Status:3 = NXDOMAIN，删掉。
+#        （Windows 上用 curl.exe，本机 nslookup 会返回 fake-ip 198.18.x 不可用）
+#     3. 新增候选必须同时确认：cn 与 !cn 两张清单都不落（否则本表是多余的），
+#        且解析结果不在 rules/pcdn-reject.list 的黑名单 IP 里。
+#
+#   上游那 189 条未覆盖项里，其余全是 Telegram 群友提交的私人小站
+#   （个人博客、小程序、IPTV 源、.top/.xyz 域名），对本仓库无价值，不必逐条跟进。
+#
+# 【已剔除的域名，勿再加回】
+#   ghp.ci / ghproxy.cfd / github.store / dockerpull.pw / dhub.kubesre.xyz
+#     —— 2026-08-14 用阿里 DoH（223.5.5.5）查 A 记录全部 NXDOMAIN(Status=3)，
+#        站点已下线。
+#   github.site
+#     —— 解析到 221.228.32.13，正是 rules/pcdn-reject.list 里已拉黑的那个
+#        运营商 DNS 劫持 / PCDN 地址（线索来自 SukkaW/Surge 的 ip/reject.txt）。
+#        对照数据：https://ruleset.skk.moe/Clash/ip/reject.txt
+#        一边拉黑该 IP、一边把域名放直连是自相矛盾，故不取。
+#
+# 【位置要求】排在 Global.list / RULE-SET,proxy 之【前】即可。
+#   与广告表零冲突（AdvertisingLite / geosite:category-ads-all 逐条比对命中 0），
+#   所以放在广告段之前也安全，跟其余 DIRECT 小表同段。
+#
+# 【维护提示】这类公益镜像寿命短，半年内失效属常态。域名失效不会造成故障
+#   （规则匹配不到而已），发现死域名时删掉即可，不必急着找替代。
+# ===================================================================
+
+# --- GitHub 加速（release / raw / clone 反代）---
+DOMAIN-SUFFIX,gh-proxy.com
+DOMAIN-SUFFIX,gh.ddlc.top
+DOMAIN-SUFFIX,gh.llkk.cc
+DOMAIN-SUFFIX,ghfast.top
+DOMAIN-SUFFIX,ghps.cc
+DOMAIN-SUFFIX,git.886.be
+DOMAIN-SUFFIX,github.boki.moe
+DOMAIN-SUFFIX,kgithub.com
+
+# --- Docker Hub 镜像（docker pull 加速）---
+DOMAIN-SUFFIX,docker.1panel.live
+DOMAIN-SUFFIX,docker.kejilion.pro
+DOMAIN-SUFFIX,docker.unsee.tech
+DOMAIN-SUFFIX,dockerpull.org
+DOMAIN-SUFFIX,hub.crdz.gq
+DOMAIN-SUFFIX,hub.rat.dev
+DOMAIN-SUFFIX,hub.xdark.top
+DOMAIN-SUFFIX,registry.dockermirror.com
+
+# --- HuggingFace 模型镜像 ---
+#   注意：本条与 rules/docker.list 的"Docker 官方源走代理"不冲突 ——
+#   docker.list 点名的是 docker.io / registry-1.docker.io 等官方域，
+#   本表全部是第三方镜像域，两者互不重叠。
+DOMAIN-SUFFIX,hf-mirror.com

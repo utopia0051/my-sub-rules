@@ -1,7 +1,18 @@
 # ===================================================================
-# finance-direct.list —— 境外银行（走直连）
+# finance-direct.list —— 银行（走直连）
 # 绑定分组：🎯 全球直连
 # 银行网站境内直连更安全、少触发风控；参考 ZheLaVie/Meta-Rules-Patch（已清洗）
+#
+# 分两部分：境外银行（汇丰 / 众安）与国内银行（下方）。
+# 国内银行那批的加入判据：geosite:cn 对 .com.cn 的收录明显不全，实测下列域名
+# 既不在 geosite:cn（111304 条）也不在 China.list —— 不加就落到兜底组走代理，
+# 银行 App 登录容易触发风控。已在 China.list + geosite:cn 里的不重复收录：
+#   招行 cmbchina.com / 建行 ccb.com / 农行 abchina.com / 邮储 psbc.com /
+#   交行 bankcomm.com / 光大 cebbank.com / 平安 pingan.com / 招商永隆 cmbwinglungbank.com /
+#   上海银行 bankofshanghai.com / 上海农商 shrcb.com / 重庆农商 cqrcb.com /
+#   浙商 czbank.com / 汉口 hkbchina.com
+# 已剔除的死域名（实测无 A 记录）：ccblife.com
+# 本表排在广告段之前，故新增条目必须与广告表零冲突 —— 下列 16 条实测冲突数为 0。
 # ===================================================================
 # --- 汇丰 HSBC ---
 DOMAIN-SUFFIX,hsbc.com
@@ -29,3 +40,27 @@ DOMAIN-SUFFIX,za.bank
 DOMAIN-SUFFIX,zabank.com.hk
 DOMAIN-SUFFIX,za.group
 DOMAIN-SUFFIX,zafintech.com
+
+# ===== 国内银行（geosite:cn 与 China.list 均未收录的 16 条）=====
+
+# --- 六大行 ---
+DOMAIN-SUFFIX,icbc.com.cn
+DOMAIN-SUFFIX,boc.cn
+
+# --- 股份制银行 ---
+DOMAIN-SUFFIX,spdb.com.cn
+DOMAIN-SUFFIX,cib.com.cn
+DOMAIN-SUFFIX,pingan.com.cn
+DOMAIN-SUFFIX,cmbc.com.cn
+DOMAIN-SUFFIX,cgbchina.com.cn
+DOMAIN-SUFFIX,gdb.com.cn
+DOMAIN-SUFFIX,hxb.com.cn
+
+# --- 城商行 / 农商行 ---
+DOMAIN-SUFFIX,gzcb.com.cn
+DOMAIN-SUFFIX,nbcb.com.cn
+DOMAIN-SUFFIX,njcb.com.cn
+DOMAIN-SUFFIX,brcb.com.cn
+DOMAIN-SUFFIX,bocd.com.cn
+DOMAIN-SUFFIX,bocsh.com
+DOMAIN-SUFFIX,srcb.com.cn

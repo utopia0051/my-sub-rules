@@ -52,6 +52,9 @@ Grok.list	https://raw.githubusercontent.com/Accademia/Additional_Rule_For_Clash/
 RustDesk.list	https://raw.githubusercontent.com/Accademia/Additional_Rule_For_Clash/main/RustDesk/RustDesk_No_Resolve.yaml
 CFnat.list	https://raw.githubusercontent.com/cmliu/ACL4SSR/main/Clash/CFnat.list
 AI-VPSDance.list	https://raw.githubusercontent.com/VPSDance/ai-proxy-rules/main/rules/clash/all.yaml
+AppleCN.list	https://raw.githubusercontent.com/Loyalsoldier/clash-rules/release/apple.txt
+MicrosoftCN.list	https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/microsoft@cn.yaml
+GamesCN.list	https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/category-games@cn.yaml
 
 # ===============================================================
 # 〔需用户确认才可入主配置〕—— 拦截凶猛 / 误杀率高的规则
@@ -111,6 +114,304 @@ AdRules.list	https://raw.githubusercontent.com/Cats-Team/AdRules/main/adrules.li
 #     ibytedtos.com / ibyteimg.com / isnssdk.com（海外，走 📺 流媒体）；
 #     marscode / trae.ai（走 🤖 AI）；pangolin-* / pglstatp-*（保持 🛑 拦截）。
 #
-# 其余自维护表（custom-proxy / custom-reject / finance-direct /
+# 其余自维护表（custom-proxy / finance-direct / riskcontrol-direct /
 # apple-proxy / leak-test / stun 等）为手工整理，无固定上游来源。
-
+#
+# 新增自维护表 riskcontrol-direct.list（2026-08-14，6 条，绑定直连组）：
+#   线索来自社区分享的 skylink9119 share-template.yaml（银行 App 风控 SDK 直连段）。
+#   逐条用 AliDNS DoH 验证过 A 记录并比对 geosite:cn / China.list 后只留 6 条：
+#     riskradar.net(数美) / dingxiangyun.com(顶象) / antpay.com(蚂蚁支付安全) /
+#     wechatpay.cn / rongcloud.com(融云 IM) / miot-spec.com(米家设备规格)
+#   剔除无 A 记录的死域名：tongduncdn.com / trustdevice.net / rongcloud.cn /
+#     antfinancial.com / ccblife.com / 12315.gov.cn / tuyaus.com / gtimg.net /
+#     dingxiangyun.cn（社区模板里常见的抄录错误）
+#   剔除已被 China.list + geosite:cn 覆盖的：tongdun.net / ishumei.com /
+#     geetest.com / rong360.com / umeng.com 等
+#   刻意不收广告表已拦的统计域：jpush.cn / jiguang.cn / umeng.com / aegis.qq.com
+#
+# finance-direct.list 新增国内银行 16 条（2026-08-14，同一来源）：
+#   geosite:cn 对 .com.cn 收录不全，实测这 16 个既不在 geosite:cn 也不在 China.list。
+# 已移除（2026-08-14，按需求删除，8 份配置的引用同步摘除）：
+#   emby.list           私人 Emby 影音站 12 条
+#   custom-reject.list  YY 语音广告埋点 25 条
+#
+# 新增自维护表 epic.list（2026-08-14，31 条，绑定代理组）：
+#   ⚠️ 同日后续调整：原 33 条按用户决策拆分为「浏览走代理 / 下载走直连」两张表，
+#      epicgamescdn.com 移入 rules/epic-download.list，本表余 31 条。详见下方登记。
+#   来源 1  MetaCubeX/meta-rules-dat  geo/geosite/epicgames（30 条，2026-08-13 更新）
+#   来源 2  blackmatrix7/ios_rule_script  rule/Clash/Epic/Epic.list（15 条，仅 helpshift.com 独有）
+#   来源 3  手工补充 epicgames.net / unrealengine.net（两个上游都缺，原本落 FINAL）
+#   另查过 ACL4SSR Epic.list（仅 5 条，全被覆盖）；LM-Firefly 无 Epic 表（404）。
+#   位置约束：8 份配置里都必须排在广告段之后、Global/China/proxy/cn 之前。
+#
+# 新增自维护表 tunnel-direct.list（2026-08-14，5 条，绑定直连组）：
+#   线索来自 Aethersailor/Custom_OpenClash_Rules 的 Custom_Direct.list
+#     https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct.list
+#   （经 jdssl.top 那篇 openclash.ini 教程引用的 metafenliu.ini 顺藤摸到）
+#   取用 5 条，全是端口 / IP 段规则，geosite/geoip 分类里没有对应条目：
+#     DST-PORT,7844 + IP-CIDR,198.41.192.0/24 + IP-CIDR,198.41.200.0/24
+#         Cloudflare Tunnel 三条一套，缺一条隧道可能建不起来（AS13335，不在 geoip:cn）
+#     SRC-PORT,41641   Tailscale 的 WireGuard 监听端口，全仓库唯一一条源端口规则；
+#                      走代理会打洞失败退化成 DERP 中继
+#     IP-CIDR,5.5.5.5/32  FinalShell 授权 / 心跳校验（用户确认在用）
+#   实测本仓库 1592 条 IP 规则对这两个 Cloudflare 网段的覆盖数为 0，跨表零重复。
+#   ⚠️ 刻意【不】采用同项目的 Custom_Port_Direct.yaml：那三条
+#     DST-PORT,1-79 / 81-442 / 444-65535 等于"除 80/443 外全端口直连"，
+#     会放行我们防 WebRTC 泄露的 3478 / 5349 / 19302-19309。
+#
+#
+# 新增自维护表 epic-download.list（2026-08-14，8 条，绑定直连组）：
+#   来源 1  Aethersailor/Custom_OpenClash_Rules  rule/Game_Download_CDN.list 的 Epic 段
+#     https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Game_Download_CDN.list
+#   来源 2  SukkaW/Surge  Clash/domainset/game-download.txt
+#     https://ruleset.skk.moe/Clash/domainset/game-download.txt
+#   两份来源交叉一致。决策依据：用户明确「Epic 下载走直连、只有浏览访问走代理」。
+#   ⚠️ 本条【推翻】了本文件下方 SukkaW 段里"Epic 段与 epic.list 的始终代理冲突，
+#      整表不取"的旧结论 —— 日后复核时不要照旧把这张表撤掉。
+#   其余游戏平台的下载域仍不取：暴雪/育碧/任天堂/PS 没有国内 CDN，直连更慢。
+#   位置铁律：必须排在 epic.list 之前（否则被 DOMAIN-SUFFIX,epicgames.com 抢走）。
+#   复查：curl -s <来源 2 的 URL> | grep -i epic  与本表 diff，新增域名先判断
+#         属"下载"还是"浏览"，前者进本表、后者进 epic.list。
+#
+# 新增自维护表 steam-cdn-ip.list（2026-08-14，23 条 IP-CIDR，绑定直连组）：
+#   来源  Aethersailor/Custom_OpenClash_Rules  rule/Steam_CDN.list（只取 IP 段部分）
+#     https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Steam_CDN.list
+#     原始出处 dogfight360.com，上游标注更新日 2024-08-09
+#   取用判据：Steam 下载 depot 时有一部分连接拿 CM 下发的 IP 直接建连、不做 DNS
+#     查询，域名规则一条都匹配不到，只能靠 IP 段兜。实测这 23 段在 8296 段大陆
+#     IPv4 库与本仓库 1538 条 IPv4 IP-CIDR 规则里命中数【均为 0】，确为缺口。
+#     对照数据：https://raw.githubusercontent.com/Aethersailor/geoip/release/text/cn-ipv4.txt
+#   上游那 3 条域名规则不取：已被 mirror/SteamCN.list 与 base 的 gamescn 覆盖。
+#   前提：Steam 账号商店区域为中国(CN)；外区账号命中率下降（不出错，只是不生效）。
+#
+# 新增自维护表 mirror-cdn-direct.list（2026-08-14，17 条，绑定直连组）：
+#   来源  Aethersailor/Custom_OpenClash_Rules  rule/Custom_Direct.list（上游当时 699 条）
+#     https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct.list
+#   取用判据：GitHub / Docker / HuggingFace 国内加速站，cn 与 !cn 两张清单都不落，
+#     此前一路落 FINAL 走代理 —— 等于用机场流量访问国内加速站再由它拉 GitHub。
+#   验活方式（阿里 DoH，本机 nslookup 返回 fake-ip 198.18.x 不可用）：
+#     curl -s -H "accept: application/dns-json" "https://223.5.5.5/resolve?name=X&type=A"
+#   已剔除 5 个 NXDOMAIN：ghp.ci / ghproxy.cfd / github.store / dockerpull.pw /
+#     dhub.kubesre.xyz；另剔除 github.site（解析到 221.228.32.13，正是
+#     pcdn-reject.list 已拉黑的运营商 DNS 劫持地址，放行等于自相矛盾）。
+#   上游 699 条里其余 189-23 条未覆盖项全是 Telegram 群友提交的私人小站
+#     （个人博客、小程序、IPTV 源、.top/.xyz 域），无价值，不必逐条跟进。
+#   ⚠️ 这类公益镜像寿命短，半年内失效属常态，建议每半年验活一次。
+#
+# leak-test.list 新增 2 条（2026-08-14）：ifconfig.co / myip.com
+#   来源同上（Aethersailor 的 Custom_Direct.list）。⚠️ 作者把它们放【直连】，
+#   本仓库反向送【代理】—— 检测站直连拿到的是真实国内出口 IP，页面会显示
+#   "未泄露"，无从对比；必须让检测站也走节点，页面 IP 才等于节点 IP。
+#   同批的 natchecker.com 不取：它依赖 STUN 探测，而我们已 REJECT 全部 STUN。
+#
+# custom-direct.list 新增 immortalwrt.org（2026-08-14）：
+#   来源同上。ImmortalWrt 官网与 opkg 软件源，cn 与 !cn 都不落，此前走代理；
+#   downloads.immortalwrt.org 实测 209.209.8.244，国内有镜像，直连更稳。
+#   同批候选不取：cftunnel.com（apex 无 A 记录，需求已由 tunnel-direct.list 的
+#   DST-PORT,7844 + 两段锚点 IP 覆盖）、m-team.io（DoH 查询 SERVFAIL，
+#   本表已有 m-team.cc）、easytier.top / day.app / ftqq 系（用户不使用）。
+#
+# 8 份 ini 新增内联 DST-PORT,853（2026-08-14，绑定隐私防护组）：
+#   来源  Aethersailor/Custom_OpenClash_Rules  overwrite/Block_Encrypted_DNS.conf
+#   只取该模块的端口那一条；两个 Encrypted_DNS mrs 规则集否决，理由见下方本轮段落。
+#
+# custom-direct.list 新增手机淘宝 4 条 IP（2026-08-14，同一来源）：
+#   47.246.99.0/24 / 47.246.103.0/24 / 47.246.177.0/24 / 47.246.180.0/24
+#   归属 AS45102 Alibaba (US)、注册地香港，geoip:cn 不认；实测本仓库覆盖数 0。
+#
+# custom-proxy.list 新增 3 条（2026-08-14，同一来源）：
+#   arduino.cc（解析到 AWS 3.166.205.x）/ platformio.org（Hetzner 88.198.170.159）/
+#   IP-CIDR,207.241.224.2/32（Internet Archive，AS7941）
+#   （这三条与上面的淘宝 4 条、tunnel-direct 的 FinalShell 一条，即本轮从
+#     jdssl.top → metafenliu.ini → Aethersailor 这条线索里筛出的全部取用项）
+#
+# 来源 Loyalsoldier/clash-rules（2026-08-14 全量 13 份逐份比对）：
+#   ✔ 取用 apple.txt   → 新增镜像 AppleCN.list（164 条）+ base 的 applecn 规则集
+#     与 geosite:apple-cn 逐条完全相同（差集 0），mrs 仅 1.3KB。7 份 Clash 配置用
+#     RULE-SET,applecn；shadowrocket.ini 用镜像表（Surge 不认 rule-providers）。
+#   ✔ 取用 private.txt → 不新增文件，改为在 base 的 fake-ip-filter 加
+#     "rule-set:private"（复用已有的 742B private 规则集，零新增下载）。
+#     同样与 geosite:private 逐条一致（130 条，差集 0）。
+#   ✔ 取用 gfw.txt 里的 2 条 → custom-proxy.list 的 bloomberg.cn / lightnovel.cn
+#     （4373 条里 4219 条已在 geolocation-!cn，与本仓库全表比对后仅剩 6 条无人认领；
+#       666pool.cn/uupool.cn 是矿池、daxa.cn 已死 NXDOMAIN、zmw.cn 无价值）
+#   ✘ google.txt        作者自标「慎用」，112 条里 25 条落在 category-ads-all
+#                       （doubleclick.net / google-analytics.com / googletagmanager.com
+#                        / googlesyndication.com / googleadservices.com 及其 -cn 变体），
+#                       放行等于把 Google 全家广告埋点送直连
+#   ✘ tld-not-cn.txt    = geosite:tld-!cn（829 条，逐条一致）。本仓库 8 份配置的
+#                       FINAL 全部指向代理组，这些境外 TLD 本来就走代理，收益为零
+#   ✘ direct.txt        2.3MB / 111521 条，512MB 内存设备背不起
+#   ✘ reject.txt        4.7MB / 164585 条，同上（我们用 category-ads-all，8.1KB/890 条）
+#   ✘ proxy.txt         27041 条里仅 48 条不在 geolocation-!cn，且全是 .cn 并被
+#                       China.list 的 DOMAIN-SUFFIX,cn 覆盖；其中 hsbc.com.cn /
+#                       hsbcqh.com.cn / hsbcinsurance.com.cn 与我们 finance-direct.list
+#                       的银行直连决策直接冲突，futu.cn/futubull.cn 已在 finance-proxy.list
+#   ✘ icloud.txt        53 条里 45 条已在 geolocation-!cn，其余是 icloude.com /
+#                       mylcloud.net / icloudsecure.net 这类仿冒域，性质上该进拦截表
+#   ✘ applications.txt  与本目录 Applications.list 逐字节相同（98 条，同一上游）
+#   ✘ telegramcidr.txt  12 条 = geoip:telegram（已用 telegramip 规则集，逐条一致）
+#   ✘ lancidr.txt       18 条全部已在 mirror/Lan.list
+#   ✘ cncidr.txt        118KB 文本 5380 条 vs 在用的 geoip:cn mrs 仅 24KB
+#
+# 来源 SukkaW/Surge（2026-08-14，ruleset.skk.moe 全站 356 个文件按分类比对）：
+#   ✔ Clash/non_ip/reject-no-drop.txt → rules/pcdn-reject.list 的 PCDN 4 条
+#     该表 43 条里本仓库已覆盖 29 条；验活后剔除 bvmlt.top / ppio.cloud /
+#     nexusedgeio.com（无 A 记录）与 6 条 DOMAIN-WILDCARD（mihomo 不支持该类型）。
+#     这是全网少见的"防上行带宽被白用"规则，其他列表都没有对应分类。
+#   ✔ Clash/non_ip/reject.txt 里的 stun.smartgslb.com → rules/stun.list
+#     本仓库防泄露此前唯一的空白：不在 stun.list 的 8 条端口规则内，不在
+#     mirror/STUN.list 的 366 条里，不在任何广告表。解析 139.224.233.67。
+#   ✔ Clash/ip/reject.txt 里的 2 条 → rules/pcdn-reject.list 末段
+#     全表 761 条中仅 42 条是带 no-resolve 的国内 DNS 投毒地址（余 719 条是境外
+#     广告/僵尸网络控制端，我们不会主动去连），42 条里 40 条已被 AdvertisingLite
+#     与 Lan.list 覆盖，只补 175.6.223.15 / 221.228.32.13。
+#   ✔ Clash/domainset/game-download.txt 里的 2 条 → rules/steam-download.list
+#     只取 Steam 的 content / content-origin.steampowered.com（下载直连）。
+#     该表另外 50 条当时刻意不取：Epic 段与 rules/epic.list 的"始终代理"冲突；
+#     暴雪/育碧/任天堂/PS 的下载域无国内 CDN，改直连只会更慢。
+#     ⚠️ 2026-08-14 同日修订：Epic 那部分结论【已作废】—— 用户改为
+#        「Epic 下载走直连、只有浏览访问走代理」，故该表的 Epic 段已取用，
+#        落地为 rules/epic-download.list（8 条）。暴雪/育碧/任天堂/PS
+#        仍不取，那半条结论继续有效。
+#   ✘ domainset/reject.txt 2.66MB + reject_extra.txt 2.11MB + reject_phishing.txt
+#     3.26MB —— 合计 8MB。作者自己在示例注释里就写了"同时启用基础和额外的拦截
+#     域名会导致内存占用过高"，512MB 内存的软路由更不能碰
+#   ✘ non_ip/reject.txt  304 条里我们已覆盖 76 条；余下多是 DOMAIN-KEYWORD
+#     （adserver / smetrics. / a8clk. / trkgbm.business. 之类），200 条关键词
+#     要对每个连接做子串扫描，且覆盖的是欧美电商埋点
+#   ✘ non_ip/reject-drop.txt 26 条遥测域，其中 data.microsoft.com /
+#     telemetry.mozilla.org / grammarly 系我们没收 —— 属去广告范畴而非防泄露，
+#     且该表含 DOMAIN-SUFFIX,null / undefined 这类构建脏数据，整表不取
+#   ✘ domainset/speedtest.txt 3328 条测速站 —— 本仓库刻意让测速站走代理
+#   ✘ non_ip/domestic.txt 864 条里仅 14 条未覆盖，全是不知名小 CDN
+#   ✘ domainset/apple_cdn.txt 159 条与上一轮加的 applecn 同源（dnsmasq-china-list）
+#   ✘ non_ip/microsoft_cdn.txt 52 条【全部】已被我们的表或 geosite:cn 覆盖
+#   ✘ domainset/icloud_private_relay.txt / non_ip/sogouinput.txt 零缺口
+#   ✘ domainset/clash_fake_ip_filter.txt 27 条，加了 rule-set:private 后只差
+#     injections.adguard.org —— 那是 AdGuard 脚本注入域，不该进 fake-ip-filter
+#   ✘ ip/china_ip.txt / telegram.txt 等 —— 已用 mrs 规则集
+#
+# 来源 AIsouler/MyClash（2026-08-14，全量版 + 精简版 + 其引用的 wwqgtxx 上游）：
+#   ✔ dns.direct-nameserver → base 新增两条国内 DoH。本轮最有价值的一项：
+#     直连各表里有 40 个域名不在 geosite:cn（汇丰系 22 条、riskcontrol 5 条、
+#     snssdk.com、content.steampowered.com、nasa.gov、checkip.synology.com …），
+#     此前全部落到境外 DoH 兜底。源码依据 dns/resolver.go:615-625 建独立
+#     Resolver、adapter/outbound/direct.go:29,53-54 让 DIRECT 出站只用它。
+#     刻意不写作者的 "system"（dnsmasq 环路，OpenClash DNS Loop Check 也会剔除）。
+#   ✔ ntp 段 → base 新增。yml_change.sh:543 无条件开 enable，但 544-547 的
+#     server/port/interval/write-to-system 是"仅当未设置时才写"，故写死有效。
+#     用 ntp.aliyun.com（实测 203.107.6.88）替面板默认的 time.apple.com；
+#     write-to-system: false —— 软路由自有 NTP，不该让 mihomo 改系统时间。
+#   ✔ hosts 段 → base 新增。四个 DoH 服务器 IP 自举 + services.googleapis.cn
+#     改写到 .com（dns/middleware.go:39-52 支持域名→域名改写并合成 CNAME）。
+#     OpenClash 只 merge 不删（yml_change.sh:707-711）。
+#   ✔ hosts 里屏蔽 B 站 PCDN 的线索 → rules/pcdn-reject.list 补
+#     mcdn.bilivideo.com / .cn。这是实测存在的真实漏洞：AdvertisingLite 与
+#     geosite:category-ads-all 都【没有】bilivideo 条目，只有 AdRules 有，
+#     而除 sub-rules-adblock 外无人引用 AdRules —— 于是它一路落到 China.list /
+#     RULE-SET,cn 直连。实测解析 58.243.177.130-139（江苏联通边缘节点）。
+#     用规则表而非 hosts 黑洞：拦截组可一键切回 DIRECT。
+#   ✔ fakeip-filter 差集里的 uu.163.com → base 的 fake-ip-filter（网易 UU 加速器
+#     靠真实 IP 选路）。同批差集里的 "*" 通配与 +.stun.*.* 系列刻意不取，
+#     前者会让境外域名绕过 nameserver-policy，后者是 WebRTC 泄露根源。
+#   ✔ 内联直连 international-gfe.download.nvidia.com → custom-direct.list，
+#     另自行补 cn.download.nvidia.com。父域 nvidia.com 在 Global.list 走代理，
+#     驱动包 700MB 走机场纯烧流量；实测前者 CNAME 到 Akamai 23.220.70.100。
+#     用 DOMAIN 精确匹配：nvidia.com 下有 10 条遥测子域在广告表里。
+#     作者另两条内联不取：fsend.cn 被 geosite:cn 的 "+.cn" 覆盖、
+#     hdslb.com 已在 China.list。
+#   ✔ 顺着他的 rule-providers 清单发现两个缺口，本轮补上：
+#     geosite:microsoft@cn → 新增 base 的 mscn（2.0KB/190 条）+ 镜像
+#       MicrosoftCN.list（给 shadowrocket）。60 条落在 geolocation-!cn、
+#       10 条两张清单都不落，此前全走代理：Windows 更新、Office 点击即用、
+#       MS Store、*.download.prss.microsoft.com（约 30 条）、Azure 中国 CDN。
+#       ⚠️ 副作用：该表含 Bing 中国站，故新建 rules/bing-proxy.list（9 条）
+#          排在它前面把 cn.bing.com / th.bing.com 等送回代理组。
+#     geosite:category-games@cn → 新增 base 的 gamescn（585B/38 条）+ 镜像
+#       GamesCN.list。我们缺 24 条，其中 4 条落 geolocation-!cn 必须点名：
+#       steamserver.net / steamusercontent.com /
+#       alibaba.cdn.steampipe.steamcontent.com / uplaypc-s-ubisoft.cdn.ubi.com。
+#   ✘ adblockmihomolite.mrs（217heidai，47KB/4970 条，与本仓库净新增 3466 条）
+#     —— 看着划算但不能要：它是给 AdGuard / invizible 的 DNS 层黑名单，搬到
+#     Clash 规则层会误杀 API。抽样确认它收了 interface.bilibili.com（B 站核心
+#     API）、suggestion.baidu.com、apikey.map.qq.com（腾讯地图鉴权）、
+#     file.daihuo.qq.com、adashx.m.taobao.com。AdvertisingLite 只收
+#     miniapp.bilibili.com，克制得多。
+#   ✘ cache-algorithm: arc —— dns/resolver.go:488-498 显示 arc 与默认 lru 的
+#     CacheMaxSize 都是 4096（内存一样），但默认那支带 lru.WithStale(true)，
+#     上游抖动时能返回过期记录兜底。软路由上 stale 兜底比命中率更值钱。
+#   ✘ QUIC 全局拦截（AND,((NETWORK,UDP),(DST-PORT,443),(NOT,…))）—— 面板
+#     「禁用 QUIC」已开，重复且更易误伤；上一轮已明确否决过
+#   ✘ epicgames.mrs（413B/30 条）—— rules/epic.list 33 条已全覆盖，还多了
+#     helpshift.com / epicgames.net / unrealengine.net
+#   ✘ nvidia@cn.mrs（114B/4 条）—— 3 条被 "+.cn" 覆盖，剩一条已内联
+#   ✘ fake-ip-range 用 /15 —— /16 已有 65534 个地址，够用
+#   ✘ use-hosts / use-system-hosts —— config/config.go:504-505 默认即 true
+#   ✘ media.dssott.com 进 fake-ip-filter —— 无 A 记录，且 yml_change.sh:506
+#     强制的 sniffer force-domain 已含它
+#   ✘ mcdn.bilivideo.cn 进 fake-ip-filter —— 与我们的拦截决策正相反
+#   ✘ Rules/DownloadApps.txt 33 条 —— 软路由 find-process-mode: off，进程规则全废
+#   ✘ path-in-bundle —— 只对 geox bundle 有意义，本仓库不用 bundle
+#   ✘ hosts 黑洞 edge.mountaintoys.cn / h2.smtcdns.net —— 两者均无 A 记录
+# 来源 Aethersailor/Custom_OpenClash_Rules（2026-08-14，rule/ 6 张表 + overwrite/ 7 个模块
+# + Encrypted_DNS 两个 mrs + Custom_Clash.yaml，逐条比对 geosite:cn 与本仓库全部表）：
+#   ✔ GitHub / Docker / HuggingFace 国内镜像 17 条 → 新建 rules/mirror-cdn-direct.list
+#     判据：Custom_Direct.list 699 条里 189 条未被我们覆盖，这批是其中唯一"分类明确、
+#     判据清楚"的子集 —— 全部 cn 与 !cn 两张清单都不落，此前落 FINAL 走代理，
+#     等于用机场流量访问国内加速站再由它拉 GitHub。已用阿里 DoH 逐个验活，
+#     剔除 ghp.ci / ghproxy.cfd / github.store / dockerpull.pw / dhub.kubesre.xyz
+#     （NXDOMAIN）与 github.site（解析到 221.228.32.13，我们已在 pcdn-reject 拉黑）。
+#     其余 189-23 条是 Telegram 群友提交的私人小站，无价值。
+#   ✔ DST-PORT,853 → 8 份 ini 隐私段最前（内联一条）
+#     判据：DoT/DoQ 固定端口，堵死后客户端回落 UDP 53 被我们接管。零闪存成本，
+#     不影响 base 的 DoH(443)。加入前已 grep 确认 8 份配置此前没有 853 规则。
+#   ✔ Steam_CDN.list 的 22 条 Valve IP-CIDR（去重后 23 段）→ 新建 rules/steam-cdn-ip.list
+#     判据：实测在 Aethersailor/geoip 的 8296 段大陆 IPv4 库与本仓库 1538 条
+#     IPv4 IP-CIDR 规则里命中数均为 0。Steam 下载有一部分连接拿 CM 下发的 IP
+#     直接建连、不做 DNS 查询，域名规则匹配不到，只能靠 IP 段兜。
+#     该表的 3 条域名规则不取：已被 mirror/SteamCN.list 与 gamescn 覆盖。
+#   ✔ ifconfig.co / api.myip.com → rules/leak-test.list（走代理，与作者的直连决策相反）
+#     判据：检测站直连拿到的是真实国内出口 IP，页面会显示"未泄露"，无从对比；
+#     必须让检测站也走节点，页面 IP 才等于节点 IP。同批的 natchecker.com 不取
+#     —— 它依赖 STUN，而我们已 REJECT 全部 STUN。
+#   ✔ immortalwrt.org → rules/custom-direct.list
+#     判据：ImmortalWrt 官网与 opkg 源，cn 与 !cn 都不落，此前走代理；
+#     downloads.immortalwrt.org 实测 209.209.8.244，国内有镜像，直连更稳。
+#   ✔ Game_Download_CDN.list 的 Epic 段 → 新建 rules/epic-download.list（8 条）
+#     ⚠️ 本项推翻了上一轮（SukkaW 那批）"Epic 段与 epic.list 的始终代理冲突，
+#     整表不取"的结论 —— 用户 2026-08-14 明确改为「Epic 下载走直连、只有浏览
+#     访问走代理」。故 epic.list 由 33 条减至 31 条（移出 epicgamescdn.com）,
+#     fortnite-vod.akamaized.net 留在代理侧（商城预告片点播流属浏览访问）。
+#     其余游戏平台的下载域仍不取：暴雪/育碧/任天堂/PS 无国内 CDN，直连更慢。
+#     位置铁律：epic-download.list 必须排在 epic.list 之前，否则被
+#     DOMAIN-SUFFIX,epicgames.com 抢走。
+#   ✘ Encrypted_DNS_Domain.mrs（34.5KB/5178 条）+ Encrypted_DNS_IP.mrs（6.9KB/1824 条）
+#     —— 本轮最需要说清的否决项。它来源于 HaGeZi + DNSCrypt + geosite:category-doh，
+#     用途是阻断客户端自带 DoH/DoT/DoQ，方向与我们一致，但它收录了
+#     alidns.com / doh.pub / dns.google / dns.cloudflare.com 以及
+#     223.5.5.5 / 1.1.1.1 / 8.8.8.8 —— 正是 base 的 nameserver /
+#     proxy-server-nameserver / direct-nameserver 上游与 hosts 自举地址。
+#     直接引入会自我阻断（DNS 全挂），要用必须先加一整套白名单，得不偿失。
+#     我们已有 mirror/BlockHttpDNS.list(65 行) 覆盖 httpDNS 场景 + 新增的 853 端口。
+#   ✘ Custom_Proxy.list（20 条）—— 逐条比对后只有 7pzzv.us 一条我们没有（成人站），
+#     其余全被 Global.list / leak-test / custom-proxy / China.list 覆盖；作者还把
+#     stun.playstation.net 送代理，与我们的 STUN 拦截策略正相反。整表无价值。
+#   ✘ Custom_Port_Direct.yaml（DST-PORT,1-79 / 81-442 / 444-65535）—— 全端口直连，
+#     会放行 3478/5349/19302-19309，直接破掉 WebRTC 防泄露。上一轮已否决过。
+#   ✘ overwrite/Add_No_Resolve.conf —— scripts/sync-mirror.py 的 normalize_classical()
+#     已实现同等能力，ini 里的 []RULE-SET,cnip / telegramip 也都手写了 no-resolve。
+#   ✘ overwrite/Rule_Provider_Format_Fix.conf —— base 里 15 个 provider 每个都显式
+#     写了 format，用不上。
+#   ✘ overwrite/Prevent_DNS_Leak.conf —— 我们已通过面板设置 + base 达成同等效果。
+#     唯一可借鉴的 dns.prefer-h3: false 也不写：mihomo 默认就是 false，显式声明无收益。
+#   ✘ overwrite/Set_GeoIP_Database_URL.conf 与 Set_China_IP_Route_URL.conf ——
+#     我们 GEO 四项全关、不用 mmdb 也不用 dat，无从生效。
+#     （但其中的 Aethersailor/geoip@release/text/cn-ipv4.txt 被借来做覆盖率实测，
+#       8296 段大陆 IPv4，是验证 Valve IP 段缺口的对照数据。）
+#   ✘ overwrite/Direct_Game_Download.conf —— 让所有游戏下载直连，超出用户决策范围
+#     （只要 Steam 与 Epic 下载直连）。
+#   ✘ rule/Talkatone.list —— 作者自己标注停止更新，改用 geosite:talkatone
+#   ✘ rule/Lan.list —— 我们有 mirror/Lan.list
+#   ✘ game_rule/ 下战地与微软飞行模拟的巨型 IP 表（每份 30-65KB）、
+#     IPTVMainland_Domain.list、cfg/*.ini（分组体系完全不同）

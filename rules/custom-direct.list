@@ -27,6 +27,19 @@ DOMAIN-SUFFIX,hdchina.org
 DOMAIN-SUFFIX,m-team.cc
 DOMAIN-SUFFIX,pterclub.com
 
+# --- OpenWrt 固件与软件源直连（1 条）---
+#   immortalwrt.org 是 ImmortalWrt 的官网与 opkg 软件源域名（downloads.immortalwrt.org
+#   实测解析到 209.209.8.244）。它在 geosite:cn 与 geolocation-!cn 两张清单里都不落，
+#   之前一路落到 FINAL 走代理 —— 而路由器自己 opkg update / 刷固件时走机场既慢
+#   又可能因节点变动中断。国内有可用镜像，直连更稳。
+#   线索来源：Aethersailor/Custom_OpenClash_Rules  rule/Custom_Direct.list（2026-08-14 采集）
+#     https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Custom_Direct.list
+#   同批候选里刻意不取：cftunnel.com（apex 无 A 记录，且同类需求已由
+#   rules/tunnel-direct.list 的 DST-PORT,7844 + 两段锚点 IP 覆盖）、
+#   m-team.io（DoH 查询 SERVFAIL；本表上方已有 m-team.cc）、
+#   easytier.top / day.app / ftqq 系（你不使用，不塞无谓规则）。
+DOMAIN-SUFFIX,immortalwrt.org
+
 # --- 苹果推送 APNs 直连（降低 iPhone 推送延迟与耗电；思路来自 MIHOMO_YAMLS 的 apns.list） ---
 DOMAIN-SUFFIX,push.apple.com
 
@@ -36,6 +49,20 @@ DOMAIN-SUFFIX,push.apple.com
 # --- Steam 国内下载 CDN 直连（商店页面仍走代理） ---
 DOMAIN-SUFFIX,steamserver.net
 DOMAIN-SUFFIX,steampowered.com.8686c.com
+
+# === NVIDIA 驱动下载直连（2 条）===
+#   父域 nvidia.com 在 mirror/Global.list 与 geosite:geolocation-!cn 里都走代理，
+#   驱动包动辄 700MB —— 走机场纯属烧流量，而这两个下载源国内直连很快：
+#     cn.download.nvidia.com                  官方中国下载站（geosite:nvidia@cn 收录）
+#     international-gfe.download.nvidia.com    GeForce Experience 的国际下载源，
+#       实测 CNAME 到 Akamai 的 a1285.d.akamai.net → 23.220.70.100/110，国内有节点
+#   用 DOMAIN 精确匹配而不是后缀：nvidia.com 下有 10 条遥测子域在广告表里
+#   （telemetry.gfe / events.gfe / metrics / smetrics / stt / tt.nvidia.com 等），
+#   本表排在广告段之前，写后缀会把它们一起放行。
+#   线索来自 AIsouler/MyClash 的内联直连；geforce.cn / nvidia.cn 等 .cn 域
+#   已由 geosite:cn 的 "+.cn" 覆盖，无需列入。
+DOMAIN,cn.download.nvidia.com
+DOMAIN,international-gfe.download.nvidia.com
 
 # === 抖音客户端 / 直播 直连（13 条，两套体系共享） ===
 #   为什么放这里而不是 rules/douyin-live.list：
@@ -77,6 +104,29 @@ DOMAIN-SUFFIX,hotsoonvideo.com
 DOMAIN-SUFFIX,hotsoonvideo.net
 DOMAIN-SUFFIX,hotsoonzb.com
 DOMAIN-SUFFIX,hotsoonzb.net
+
+# === 政务 / 运营商（geosite:cn 未收录，且与广告表零冲突）===
+#   本表排在广告段之前，所以只放没有广告子域的域名。
+#   ⚠️ 刻意【不】加 DOMAIN-SUFFIX,gov.cn：广告表里有 8 条仿冒政务域
+#      （00-gov.cn / meituangov.cn / leshigov.cn / adacgov.cn 等），
+#      父域规则会把它们一起放行。政务站本来就基本不受影响，不值得为此腾位置。
+#   ⚠️ 12306.cn / 10086.cn / 189.cn 也不在本表：它们各有 1-3 条广告子域
+#      （ad.12306.cn / go.10086.cn / analytics.tv189.cn），已内联在广告段之后。
+#   已剔除死域名：12315.gov.cn（无 A 记录）
+DOMAIN-SUFFIX,12315.cn
+DOMAIN-SUFFIX,govapp.cn
+DOMAIN-SUFFIX,chinatelecom.com.cn
+
+# === 手机淘宝 IP 段修复（4 条）===
+#   47.246.x 段归属 AS45102「Alibaba (US) Technology Co., Ltd.」、注册地香港，
+#   所以 geoip:cn 不认它 —— 但它实际服务的是国内手机淘宝。不加这 4 条，
+#   手淘部分接口会被判为境外 IP 送去代理，表现为商品页图片刷不出或下单卡住。
+#   实测本仓库 1592 条 IP 规则对这 4 段的覆盖数为 0。
+#   来源线索：Aethersailor/Custom_OpenClash_Rules（原注释即"手机淘宝临时修复"）。
+IP-CIDR,47.246.99.0/24,no-resolve
+IP-CIDR,47.246.103.0/24,no-resolve
+IP-CIDR,47.246.177.0/24,no-resolve
+IP-CIDR,47.246.180.0/24,no-resolve
 
 # ---- 常用示例，按需取消注释 ----
 # DOMAIN-SUFFIX,apple.com

@@ -17,6 +17,31 @@ DOMAIN-SUFFIX,protonmail.ch
 DOMAIN-SUFFIX,pm.me
 DOMAIN-SUFFIX,protonstatus.com
 
+# --- 嵌入式开发工具链（来源线索：Aethersailor/Custom_OpenClash_Rules）---
+#   编译器、开发板 core、第三方库全从这两个域下载，国内直连基本拉不动。
+#   两者实测既不在 geosite:cn 也不在 geolocation-!cn，原本落到兜底组：
+#     arduino.cc      解析到 AWS（3.166.205.x）
+#     platformio.org  解析到 Hetzner（88.198.170.159）
+DOMAIN-SUFFIX,arduino.cc
+DOMAIN-SUFFIX,platformio.org
+
+# --- Internet Archive（archive.org / Wayback Machine）---
+#   207.241.224.2 属 AS7941 Internet Archive，国内不通。域名侧已被
+#   Global.list 覆盖，这里补的是直接访问 IP 的场景。
+IP-CIDR,207.241.224.2/32,no-resolve
+
+# --- GFWList 独有的两个 .cn 域（来源 Loyalsoldier/clash-rules 的 gfw.txt）---
+#   gfw.txt 4373 条里 4219 条已被 geolocation-!cn 覆盖，再与本仓库全部表比对后
+#   只剩 6 条无人认领；矿池两条（666pool/uupool）用不上、daxa.cn 已死（NXDOMAIN）、
+#   zmw.cn 无价值，故只取这两条：
+#     bloomberg.cn    解析到 AWS 15.197.146.156 / 3.33.146.110
+#     lightnovel.cn   解析到 Cloudflare 172.67.211.107 / 104.21.85.216
+#   ⚠️ 二者都是 .cn，会被 geosite:cn 的 TLD 级规则 "+.cn" 命中，所以在
+#      base/clash_base.yml 的 nameserver-policy 里各补了一条境外 DoH，
+#      否则等于用国内 DNS 解析一个走代理的域名（DNS 泄露）。
+DOMAIN-SUFFIX,bloomberg.cn
+DOMAIN-SUFFIX,lightnovel.cn
+
 # ---- 示例，按需取消注释 ----
 # DOMAIN-SUFFIX,example.com
 # IP-CIDR,203.0.113.0/24,no-resolve

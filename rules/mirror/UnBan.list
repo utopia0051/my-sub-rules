@@ -6,7 +6,7 @@
 # =================================================
 # 内容：GFWList 白名单
 # 数量：52条
-DOMAIN-SUFFIX,*.tokenplus.app
+# [sync-mirror] 已停用：DOMAIN-SUFFIX 不支持通配符，原文 -> DOMAIN-SUFFIX,*.tokenplus.app
 DOMAIN-SUFFIX,DSCloud.biz
 DOMAIN-SUFFIX,DSCloud.me
 DOMAIN-SUFFIX,DSCloud.mobi

@@ -1,0 +1,81 @@
+# ===================================================================
+# steam-cdn-ip.list —— Valve 下载 CDN 的 IP 段直连（23 条 IP-CIDR）
+# 绑定分组：🎯 全球直连（basic.ini 为 DIRECT）
+#
+# 【为什么域名规则不够，必须补 IP 段】
+# Steam 客户端下载 depot 时，一部分连接是拿着 CM 服务器下发的 IP 直接建连的，
+# 不再做 DNS 查询 —— 这类连接 DOMAIN / DOMAIN-SUFFIX 规则一条都匹配不到，
+# 只能靠 IP-CIDR 兜。rules/steam-download.list 与 mirror/SteamCN.list 解决的是
+# "有域名的那一半"，本表解决"没有域名的那一半"。
+#
+# 【覆盖率实测（2026-08-14）】
+# 这 23 段在下列数据源里的命中数【全部为 0】，即确为缺口：
+#   · 大陆 IPv4 地址库 8296 段（等价 geoip:cn），复查用：
+#     https://raw.githubusercontent.com/Aethersailor/geoip/release/text/cn-ipv4.txt
+#   · 本仓库 rules/ 与 rules/mirror/ 下全部 1538 条 IPv4 IP-CIDR 规则
+# 复查方法：把上面那份 cn-ipv4.txt 与本表都读成 ipaddress.ip_network，
+# 两两判断 subnet_of 双向包含关系；任何一段变成"已被 cn 库收录"就可以从本表删掉。
+# 段归属上也说得通：155.133.x / 162.254.192.0/21 / 205.196.6.0/24 是 Valve 自有
+# AS32590 的公告段，103.10.124.0/23 与 103.28.54.0/24 是它的亚太（香港/新加坡）
+# 节点 —— 都不在大陆 IP 库里，所以现在这些连接全部走代理组下游戏。
+#
+# 【为什么直连更快】
+# Steam 登录区域为中国(CN)时，CM 下发的就是上述亚太段；直连能吃满宽带，
+# 走机场则受节点带宽与流量上限双重限制。这与 rules/steam-download.list 里
+# "content-origin.steampowered.com 国内 DNS 解析到 103.28.54.146/137（Valve 香港）"
+# 的实测结论一致 —— 本表的 103.28.54.0/24 正好覆盖那两个地址。
+#
+# ⚠️ 前提：Steam 账号商店区域必须是中国(CN)。外区账号 CM 下发的是欧美节点 IP，
+#    本表段命中率会大幅下降（不会出错，只是不生效）。
+#
+# 【位置要求】紧随 rules/steam-download.list（同属"特殊直连"段），
+#   且必须排在 RULE-SET,cnip 与 FINAL 之【前】。
+#   全部带 no-resolve：不允许为了匹配 IP 规则而反查域名 —— 否则 fake-ip 模式下
+#   会触发多余的 DNS 解析，也会破坏 fake-ip 的分流判断。
+#
+# 【不影响商店/社区走代理】域名规则的匹配位置比本表更早，
+#   store. / api. / help. / login.steampowered.com 与 steamcommunity.com
+#   仍由 geolocation-!cn 送去代理组，只有"拿 IP 直连的下载流量"才落到本表。
+#
+# 【上游来源与复查方式】
+#   上游：Aethersailor/Custom_OpenClash_Rules  rule/Steam_CDN.list
+#   URL ：https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Steam_CDN.list
+#   原始出处：dogfight360.com 的《修正 Steam 下载区域》一文，上游标注更新日 2024-08-09
+#   采集：2026-08-14
+#   本表【不】登记进 rules/mirror/MANIFEST.txt：它是上游表的 IP 段部分（去掉 3 条
+#   域名规则），属人工裁剪结果，被 sync-mirror.py 整表覆盖会把裁剪冲掉。
+#
+#   复查步骤（Valve 的段很少变，一年一次足够）：
+#     1. curl -s <上面的 URL> | grep IP-CIDR   与本表 diff，有新增段就补进来
+#     2. 新增段先按上面「覆盖率实测」的方法确认它不在 cn-ipv4.txt 里
+#   上游那 3 条域名规则（steamcdn-a.akamaihd.net / cm.steampowered.com /
+#   steamserver.net）本仓库已分别由 mirror/SteamCN.list 与 base 的 gamescn 覆盖，
+#   故本表只取 IP 段 —— 复查时不必把它们搬进来。
+# ===================================================================
+
+# --- Valve 亚太节点（香港 / 新加坡 / 日本）---
+IP-CIDR,45.121.184.0/24,no-resolve
+IP-CIDR,103.10.124.0/23,no-resolve
+IP-CIDR,103.28.54.0/24,no-resolve
+IP-CIDR,153.254.86.0/24,no-resolve
+
+# --- Valve 自有骨干 AS32590 公告段 ---
+IP-CIDR,146.66.152.0/24,no-resolve
+IP-CIDR,146.66.155.0/24,no-resolve
+IP-CIDR,155.133.224.0/22,no-resolve
+IP-CIDR,155.133.230.0/24,no-resolve
+IP-CIDR,155.133.232.0/23,no-resolve
+IP-CIDR,155.133.234.0/24,no-resolve
+IP-CIDR,155.133.236.0/22,no-resolve
+IP-CIDR,155.133.240.0/23,no-resolve
+IP-CIDR,155.133.244.0/23,no-resolve
+IP-CIDR,155.133.246.0/24,no-resolve
+IP-CIDR,155.133.248.0/21,no-resolve
+IP-CIDR,162.254.192.0/21,no-resolve
+IP-CIDR,185.25.182.0/23,no-resolve
+IP-CIDR,190.217.32.0/22,no-resolve
+IP-CIDR,192.69.96.0/22,no-resolve
+IP-CIDR,205.185.194.0/24,no-resolve
+IP-CIDR,205.196.6.0/24,no-resolve
+IP-CIDR,208.64.200.0/22,no-resolve
+IP-CIDR,208.78.164.0/22,no-resolve

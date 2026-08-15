@@ -1,0 +1,75 @@
+# ===================================================================
+# epic-download.list —— Epic Games 游戏下载 CDN 直连（8 条）
+# 绑定分组：🎯 全球直连（basic.ini 为 DIRECT）
+#
+# 【设计意图：下载直连、浏览访问走代理】
+# 与 Steam 采用同一套分工（见 rules/steam-download.list 的注释）：
+#   · 游戏包下载 / 补丁分发 → 直连（CDN 边缘节点在国内或亚太，带宽足；
+#                                走机场既慢又按流量计费，几十 GB 的包烧不起）
+#   · 商城 / 启动器登录 / 账号 / 社区 / 开发者工具 → 代理
+#                                （rules/epic.list 负责，国内直连很差）
+#
+# ⚠️【位置要求 —— 极其重要】本表必须排在 rules/epic.list 之【前】。
+#    epic.list 里有 DOMAIN-SUFFIX,epicgames.com，它会命中
+#    download.epicgames.com / download2-4 / fastly-download 这些子域；
+#    规则按顺序匹配，本表晚一步就整表失效。
+#    同时必须排在 Global.list / RULE-SET,proxy 之前（那两张表也收 epicgames.com）。
+#
+# 【各域名的 CDN 归属（2026-08-14 实测，阿里 DoH 223.5.5.5）】
+#   download.epicgames.com                 → 65.8.131.10   CloudFront
+#   download2/3/4.epicgames.com            → *.cloudfront.net（CNAME）
+#   fastly-download.epicgames.com          → 146.75.113.133 Fastly
+#   egdownload.fastly-edge.com             → 146.75.113.133 Fastly（同节点）
+#   epicgames-download1.akamaized.net      → 23.220.84.11   Akamai
+#   epicgamescdn.com（含 cloudflare. 子域） → 104.18.50.190  Cloudflare
+# 这些 CDN 在国内都有可用边缘节点，直连命中的是就近节点。
+#
+# 【注意事项】
+# 1. 若某天直连下载速度反而很差（CDN 调度把你甩到境外节点），把对应行注释掉
+#    即可回退到 epic.list 的代理行为——这也是刻意分成两张表而不是加 no-resolve
+#    标记的原因：出问题时能单独回滚"下载"这一半。
+# 2. epicgames-download1-1251447533.file.myqcloud.com（腾讯云国内下载节点）
+#    刻意不写：父域 myqcloud.com 已被 geosite:cn / China.list 收为直连，
+#    重复一条只是白占内存。
+# 3. 本表全部是 DOMAIN / DOMAIN-SUFFIX 精确到子域或独立域，
+#    不会把整个 akamaized.net / fastly-edge.com / cloudfront.net 拖进直连。
+#
+# 【上游来源与复查方式】
+#   上游 A：Aethersailor/Custom_OpenClash_Rules  rule/Game_Download_CDN.list 的 Epic 段
+#     https://raw.githubusercontent.com/Aethersailor/Custom_OpenClash_Rules/main/rule/Game_Download_CDN.list
+#   上游 B：SukkaW/Surge  Clash/domainset/game-download.txt
+#     https://ruleset.skk.moe/Clash/domainset/game-download.txt
+#     （提供 +.epicgamescdn.com / +.download.epicgames.com /
+#       fastly-download.epicgames.com / epicgames-download1.akamaized.net /
+#       +.egdownload.fastly-edge.com）
+#   采集：2026-08-14，两份来源交叉一致。
+#   本表【不】登记进 rules/mirror/MANIFEST.txt：两份上游都是"全平台游戏下载"大表，
+#   我们只要 Epic 段，整表镜像会把暴雪/育碧/任天堂/PS 的下载域一起拖进直连 ——
+#   那与本仓库的决策相反（它们没有国内 CDN，改直连只会更慢）。
+#
+#   复查步骤（Epic 换 CDN 供应商时才需要，建议半年一次）：
+#     1. curl -s <上游 B 的 URL> | grep -i epic   与本表 diff
+#     2. 新增域名先验一次解析，确认它落在国内有节点的 CDN 上（见上面的归属表）
+#     3. 判断它属"下载"还是"浏览"：下载进本表，浏览进 rules/epic.list
+#
+#   ⚠️ 历史决策变更记录：此前本仓库整表否决 game-download.txt，理由是
+#   "Epic 段与 epic.list 的始终代理冲突"。2026-08-14 用户明确改为
+#   "下载直连、浏览代理"，故那条否决【已作废】—— 日后看到 MANIFEST 里的旧结论
+#   不要照旧把本表撤回去。
+# ===================================================================
+
+# --- Amazon CloudFront 下载源 ---
+DOMAIN,download.epicgames.com
+DOMAIN,download2.epicgames.com
+DOMAIN,download3.epicgames.com
+DOMAIN,download4.epicgames.com
+
+# --- Fastly 下载源 ---
+DOMAIN,fastly-download.epicgames.com
+DOMAIN-SUFFIX,egdownload.fastly-edge.com
+
+# --- Akamai 下载源 ---
+DOMAIN,epicgames-download1.akamaized.net
+
+# --- Cloudflare 下载源（epicgamescdn.com 整域即下载分发用）---
+DOMAIN-SUFFIX,epicgamescdn.com

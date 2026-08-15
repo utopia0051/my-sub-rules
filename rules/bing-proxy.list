@@ -1,0 +1,52 @@
+# ===================================================================
+# bing-proxy.list —— 微软 Bing / Live 中国站点强制走代理
+# 绑定分组：🌍 国外网站（openclash*.ini / dangevip / jichang / sub-rules*）
+#          🚀 遵纪守法小组（basic.ini）
+#
+# 【这张表为什么存在】
+# base 里新增了 mscn 规则集（geosite:microsoft@cn，190 条）让 Windows 更新、
+# Office 安装包、MS Store、Azure 中国 CDN 走直连 —— 那是纯粹的收益。但那 190
+# 条里混进了 Bing 中国站与相关 CDN：直连拿到的是国内审查过的搜索结果，
+# 与"用代理搜索"的目的正相反。故用本表把它们点回代理组。
+#
+# 【位置铁律】必须排在 mscn 规则集（[]RULE-SET,mscn）/ 镜像 MicrosoftCN.list 之【前】。
+# 与 AI 段的关系：7 份配置里有 6 份把 AI 段排在本表之前，ai-extra.list 的
+# DOMAIN,r.bing.com 会先命中、r.bing.com 照旧走 🤖 AI 服务；只有 basic.ini
+# 的段序是本表在 AI 段之前，且它的 AI 表与本表绑的是同一个 🚀 遵纪守法小组，
+# 所以本表末尾收了 r.bing.com —— 它必须挡在 mscn 前面，否则 basic.ini 里
+# r.bing.com 会被 mscn 的 DOMAIN-SUFFIX,r.bing.com 抢成直连。详见末段注释。
+#
+# 【DNS 配套】这些域名全部被 geosite:cn 收录，走代理就必须在 base 的
+# nameserver-policy 里用境外 DoH 解析，否则等于 DNS 泄露。base 里已用
+# "+.bing.com" / "+.bing.net" / "+.bing.com.cn" / "+.live.com" /
+# "cn.windowssearch.com" 五条父域通配一次覆盖，往本表加域名时请同步检查。
+#
+# 【刻意不收】engkoo.com（必应词典，纯国内服务，直连更快）、msn.cn /
+# microsoftnews.cn（国内新闻门户）—— 它们留在 mscn 里走直连是对的。
+# ===================================================================
+
+# --- Bing 中国站与国内搜索接口 ---
+DOMAIN-SUFFIX,cn.bing.com
+DOMAIN-SUFFIX,bing.com.cn
+DOMAIN,bj1.api.bing.com
+DOMAIN,emoi-cncdn.bing.com
+
+# --- Bing 图片 / 缩略图 CDN ---
+# th.bing.com 是全球缩略图 CDN，www.bing.com 走代理时它也必须走代理，
+# 否则图片搜索结果会一半代理一半直连、缩略图大面积加载失败。
+DOMAIN-SUFFIX,cn.bing.net
+DOMAIN-SUFFIX,cn.mm.bing.net
+DOMAIN-SUFFIX,th.bing.com
+
+# --- Windows 搜索与 Bing 地图国内域 ---
+DOMAIN,cn.windowssearch.com
+DOMAIN-SUFFIX,ditu.live.com
+
+# --- Copilot 的 Bing 资源域（1 条，位置补丁）---
+# geosite:microsoft@cn 里有 DOMAIN-SUFFIX,r.bing.com —— 它是 Copilot 的图片与
+# 引用资源域，直连会让 Copilot 的图片加载失败。ai-extra.list 里已有
+# DOMAIN,r.bing.com 送 AI 分组，在 6 份"AI 段在前"的配置里那条先命中；
+# 但 basic.ini 的段序是本表在 AI 段之前，若这里不收，mscn 会先把它抢成直连。
+# 两处指向的分组一致（basic.ini 的 AI 表与本表同为 🚀 遵纪守法小组，
+# 其余 6 份里本条只是重复命中同一代理语义），故无论段序都安全。
+DOMAIN-SUFFIX,r.bing.com

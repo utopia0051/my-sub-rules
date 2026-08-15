@@ -1,0 +1,87 @@
+# ===================================================================
+# epic.list —— Epic Games / Unreal Engine 强制代理（绑定分组：🌍 国外网站）
+#
+# 【为什么需要这张表】
+# Epic 国内直连速度很差（商城页面、启动器登录、社区），需要始终走代理。
+# 实测当前 31 条里绝大多数已被 proxy.mrs（geolocation-!cn）或 Global.list 覆盖、
+# 落到 🌍 国外网站，本表的价值是把 Epic 分流固化下来：
+#   1. 不再依赖上游 geosite 的收录情况（分类表随时可能挪动条目）；
+#   2. 补上 3 个两边都缺、原本落到 🐟 漏网之鱼 的域名（见下方标注）；
+#   3. 面板日志里能直接看到是 Epic 规则命中，排障更直观。
+# 代价仅 31 条 inline，全部为 DOMAIN-SUFFIX。
+#
+# ⚠️【游戏下载走直连，不在本表】2026-08-14 调整：
+#   Epic 的"下载 CDN"域名已全部迁到 rules/epic-download.list（挂直连组），
+#   本表只保留商城 / 启动器 / 账号 / 社区 / 开发者工具这类"浏览访问"域名。
+#   判据：下载 CDN 落在 Akamai / Fastly / CloudFront / 腾讯云，国内直连能吃满
+#   宽带；而商城页面与登录接口直连很慢甚至连不上，必须代理。
+#   位置要求：epic-download.list 必须排在本表【之前】，否则
+#   DOMAIN-SUFFIX,epicgames.com 会把 download*.epicgames.com 抢走。
+#
+# 【数据来源】
+#   - MetaCubeX/meta-rules-dat  geo/geosite/epicgames（30 条，2026-08-13 更新，
+#     与 base 里 proxy.mrs 同源仓库，是目前维护最勤的 Epic 分类表）
+#   - blackmatrix7/ios_rule_script  rule/Clash/Epic/Epic.list（15 条，2025-06-06，
+#     仅比 meta 多出 helpshift.com 一条）
+#   两表合并去重后共 31 条，再加 epicgames.net / unrealengine.net 两个官方备用域。
+#
+# 【插入位置要求】必须排在【个人自定义与全部 DIRECT 小表之后】、
+#   GlobalMedia/Global/China 与 proxy/cn 规则集【之前】。
+#   前者保证 custom-direct.list 仍可为特定域名加白；后者保证 Epic 命中本表
+#   而不是被大表按 akamaized.net / fastly-edge.com 之类的泛 CDN 后缀抢走
+#   （实测 fortnite-vod.akamaized.net 在 sub-rules.ini 里原本落到 📺 流媒体）。
+#
+# 【刻意包含 helpshift.com 的说明】
+#   helpshift 是通用客服 SDK，不止 Epic 在用。放进来意味着其他接入 helpshift 的
+#   App 内客服页面也会走代理。已按需求确认保留；若日后发现某 App 客服异常，
+#   在 custom-direct.list 里为该 App 的具体子域加白即可（那张表排在本表之前）。
+# ===================================================================
+
+# --- Epic 主站 / 启动器 / 账号 ---
+DOMAIN-SUFFIX,epicgames.com
+DOMAIN-SUFFIX,epicgames.dev
+DOMAIN-SUFFIX,epicgames.net
+
+# --- 游戏本体 ---
+DOMAIN-SUFFIX,fortnite.com
+DOMAIN-SUFFIX,battlebreakers.com
+DOMAIN-SUFFIX,paragon.com
+DOMAIN-SUFFIX,playparagon.com
+DOMAIN-SUFFIX,roborecall.com
+DOMAIN-SUFFIX,shadowcomplex.com
+DOMAIN-SUFFIX,spyjinx.com
+DOMAIN-SUFFIX,unrealtournament.com
+
+# --- 反作弊（Easy Anti-Cheat）---
+DOMAIN-SUFFIX,easyanticheat.net
+DOMAIN-SUFFIX,eac-cdn.com
+DOMAIN-SUFFIX,easy.ac
+
+# --- Unreal Engine / 开发者工具 ---
+DOMAIN-SUFFIX,unrealengine.com
+DOMAIN-SUFFIX,unrealengine.net
+DOMAIN-SUFFIX,twinmotion.com
+DOMAIN-SUFFIX,realityscan.com
+DOMAIN-SUFFIX,capturingreality.com
+DOMAIN-SUFFIX,radgametools.com
+
+# --- 素材市场 / 扫描与动捕子公司 ---
+DOMAIN-SUFFIX,fab.com
+DOMAIN-SUFFIX,quixel.com
+DOMAIN-SUFFIX,quixel.se
+DOMAIN-SUFFIX,sketchfab.com
+DOMAIN-SUFFIX,artstation.com
+DOMAIN-SUFFIX,artstationmedia.com
+DOMAIN-SUFFIX,3lateral.com
+DOMAIN-SUFFIX,cubicmotion.com
+DOMAIN-SUFFIX,hyprsense.com
+
+# --- 点播 / 视频流 CDN（走代理）---
+# ⚠️ 子域精确匹配，不是泛 CDN 后缀 —— 不会把整个 akamaized.net 拖进代理，
+#    其它站点的该 CDN 仍按原有规则分流。
+#    保留在代理侧的理由：这是商城页面里的游戏预告片点播流，属"浏览访问"，
+#    国内直连卡顿；真正的游戏包下载域在 epic-download.list 里走直连。
+DOMAIN-SUFFIX,fortnite-vod.akamaized.net
+
+# --- 客服 SDK（通用，非 Epic 独占，见文件头说明）---
+DOMAIN-SUFFIX,helpshift.com

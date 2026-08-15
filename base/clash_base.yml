@@ -16,26 +16,185 @@ ipv6: false
 unified-delay: true
 tcp-concurrent: true
 find-process-mode: strict
+# TCP 保活：拉长空闲探测间隔，减少软路由无谓唤醒与重连
+# （OpenClash 面板对这两键是"仅当未设置时才写"，yml_change.sh 第 443-445 行
+#   `if !Value.key?('keep-alive-interval') && !Value.key?('keep-alive-idle')`，
+#   所以这里写死的值在路由器上也生效，不会被覆盖成默认值。）
+keep-alive-idle: 600
+keep-alive-interval: 15
+# uTLS 指纹伪装：让 TLS ClientHello 看起来像 Chrome，降低被特征识别的概率。
+# 零内存成本；节点自身若已指定 client-fingerprint，节点级设置优先。
+global-client-fingerprint: chrome
 
 profile:
   store-selected: true
   store-fake-ip: true
 
-geodata-mode: true
-geo-auto-update: true
-geo-update-interval: 168
-geox-url:
-  geoip: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.dat"
-  geosite: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat"
-  mmdb: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/country.mmdb"
-  # asn 必须显式写出：规则集含 IP-ASN（openclash.ini 6 条，另外几份引用了
-  # Telegram.list 的配置 11 条）。磁盘上没有 ASN.mmdb 时内核启动即触发下载，
-  # 缺此键会回落到 GitHub releases 直连——彼时代理未起、国内 TLS 超时，整份配置
-  # 测试失败。geo-auto-update 每 168h 会重走同一路径，写错的代价不止在首次启动。
-  # OpenClash 场景：实测某台 OpenWrt 上面板只覆盖 geosite/mmdb 两个 URL，asn 与
-  # geoip 保留本文件的值（依 OpenClash 版本与面板设置而异，不保证一致）。验证：
-  # grep -nA8 "geox-url" /etc/openclash/<你的配置>.yaml
-  asn: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/GeoLite2-ASN.mmdb"
+# ---------------- 规则集：mrs 取代 geodata ----------------
+# 本仓库刻意【不】声明 geodata-mode / geox-url —— 一旦声明，内核就要背整包：
+#   geoip.dat 17.3MB + geosite.dat 4.2MB + GeoLite2-ASN.mmdb ~9MB
+# 用一条 GEOSITE 规则也得全量加载，低配软路由（512MB 内存）吃不下。
+# 改用 meta-rules-dat 的 .mrs 分类文件后，只下载真正引用到的分类，
+# 实测总量约 776KB（2026-08-14 逐个 HEAD 实测，见每条后注）——差两个数量级。
+# .mrs 是编译好的前缀树，匹配比 geodata 的通用容器格式更快。
+#
+# ⚠️ 与之配套：全仓库 clash 配置里【不得出现 IP-ASN 规则】。mihomo 只要遇到
+#    任意一条 IP-ASN 就会加载 ASN mmdb，缺 geox-url.asn 时回落 GitHub releases
+#    直连（启动时代理未起、国内 TLS 超时，整份配置测试失败）。为此 AI 分流改用
+#    派生表 rules/ai-extra.list（已剔除 IP-ASN），Telegram 改用下方 telegram/
+#    telegramip 规则集。含 IP-ASN 的四张镜像表（AI-VPSDance/Copilot/OpenAI/
+#    Telegram）现仅服务 shadowrocket.ini —— Surge 语法不认 rule-providers，
+#    Shadowrocket 用自己内置的 ASN 数据库匹配，不依赖本文件。
+#
+# ⚠️ URL 里的 `!` 必须写成 `%21`：jsDelivr 对未转义的 `!` 返回失败（实测）。
+# ⚠️ proxy: DIRECT —— 规则集更新不依赖节点可用性。订阅失效时国内仍能正常上网，
+#    规则集也照常更新（而非因为节点全挂而拿不到规则）。
+# ⚠️ interval 604800（7 天）：分类数据变化慢，低配设备少跑几次下载与解析。
+rule-providers:
+  # ---- 域名类（behavior: domain）----
+  private:                  # 742B  局域网/保留域
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/private.mrs"
+    path: ./ruleset/private.mrs
+    interval: 604800
+    proxy: DIRECT
+  cn:                       # 540KB 国内域名，本文件最大的一项
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/cn.mrs"
+    path: ./ruleset/cn.mrs
+    interval: 604800
+    proxy: DIRECT
+  proxy:                    # 197KB geolocation-!cn，一条顶 Global.list 的 3.4 万条
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/geolocation-%21cn.mrs"
+    path: ./ruleset/proxy.mrs
+    interval: 604800
+    proxy: DIRECT
+  ads:                      # 8.1KB category-ads-all
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-ads-all.mrs"
+    path: ./ruleset/ads.mrs
+    interval: 604800
+    proxy: DIRECT
+  ai:                       # 1.9KB category-ai-!cn，与 rules/ai-extra.list 互补兜底
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-ai-%21cn.mrs"
+    path: ./ruleset/ai.mrs
+    interval: 604800
+    proxy: DIRECT
+  youtube:                  # 1.4KB
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/youtube.mrs"
+    path: ./ruleset/youtube.mrs
+    interval: 604800
+    proxy: DIRECT
+  netflix:                  # 292B
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/netflix.mrs"
+    path: ./ruleset/netflix.mrs
+    interval: 604800
+    proxy: DIRECT
+  disney:                   # 2.5KB
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/disney.mrs"
+    path: ./ruleset/disney.mrs
+    interval: 604800
+    proxy: DIRECT
+  bahamut:                  # 136B 巴哈姆特動畫瘋
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/bahamut.mrs"
+    path: ./ruleset/bahamut.mrs
+    interval: 604800
+    proxy: DIRECT
+  telegram:                 # 274B 域名部分
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/telegram.mrs"
+    path: ./ruleset/telegram.mrs
+    interval: 604800
+    proxy: DIRECT
+  applecn:                  # 1.3KB Apple 在大陆有 CDN 的域名，逐条等同 Loyalsoldier/clash-rules 的 apple.txt
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/apple-cn.mrs"
+    path: ./ruleset/applecn.mrs
+    interval: 604800
+    proxy: DIRECT
+  mscn:                     # 2.0KB 微软在大陆有 CDN / 由世纪互联运营的域名（190 条）
+    # 为什么需要：这 190 条里有 60 条落在 geolocation-!cn（父域 microsoft.com /
+    # bing.com / office.net / windowsupdate.com 都在里面），另有 10 条两边都不落，
+    # 不点名就会被 RULE-SET,proxy 或 Global.list 抢走 —— 等于用机场流量下
+    # Windows 更新、Office 安装包、MS Store 与 Azure 中国 CDN 的内容。实测受益最大的几类：
+    #   download.windowsupdate.com / ctldl.windowsupdate.com   Windows 更新与证书吊销列表
+    #   officecdn.microsoft.com / *.c2r.ts.cdn.office.net       Office 点击即用安装与更新
+    #   storeedge.microsoft.com / storeedgefd.dsx.mp…           Microsoft Store
+    #   azchcdn[a-s].com / mcchcdn.com / mschcdn.com / 21vbluecloud.*  Azure 中国 CDN（都不在两张清单里）
+    #   *.download.prss.microsoft.com（约 30 条）               VS / MSDN / 批量授权下载门户
+    # 其余 120 条是 .cn / .com.cn 域，本来就被下方 RULE-SET,cn 收为直连，属于冗余但无害。
+    # ⚠️ 例外：本表也收了 Bing 中国站与 Bing 图片 CDN（cn.bing.com / cn.bing.net /
+    #    th.bing.com / bing.com.cn / cn.windowssearch.com / ditu.live.com / engkoo.com）。
+    #    这些【刻意不要直连】—— 直连拿到的是国内审查过的结果。故 rules/bing-proxy.list
+    #    必须排在本规则集【之前】把它们送回代理组，参见各 ini 里的位置说明。
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/microsoft%40cn.mrs"
+    path: ./ruleset/mscn.mrs
+    interval: 604800
+    proxy: DIRECT
+  gamescn:                  # 585B  国内游戏平台域名（38 条）
+    # 我们的表缺 24 条，其中 4 条落在 geolocation-!cn、必须点名才不会被送去代理：
+    #   steamserver.net / steamusercontent.com                  Steam 联机与创意工坊内容
+    #   alibaba.cdn.steampipe.steamcontent.com                  Steam 中国阿里云下载节点
+    #   uplaypc-s-ubisoft.cdn.ubi.com                           育碧国内下载 CDN（父域 ubi.com 在 Global.list）
+    # 另有 3 条两张清单都不落（wmsjsteam.com / st.dl.pinyuncloud.com / steamchina.com），
+    # 剩余的任天堂中国（10 条）、英雄联盟中国（4 条）、xboxlive.cn、yostar.cn 等
+    # 靠 geosite:cn 的 TLD 级规则 "+.cn" 也能直连，属于把判据写明的冗余。
+    # ⚠️ 位置：必须在 RULE-SET,proxy / Global.list 之【前】，否则那 4 条被抢走。
+    type: http
+    behavior: domain
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geosite/category-games%40cn.mrs"
+    path: ./ruleset/gamescn.mrs
+    interval: 604800
+    proxy: DIRECT
+  # ---- IP 类（behavior: ipcidr，引用时务必带 no-resolve）----
+  cnip:                     # 24KB  取代 GEOIP,CN（不再需要 country.mmdb）
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/cn.mrs"
+    path: ./ruleset/cnip.mrs
+    interval: 604800
+    proxy: DIRECT
+  telegramip:               # 145B  取代 GEOIP,telegram，也顶掉那 5 条 IP-ASN
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@meta/geo/geoip/telegram.mrs"
+    path: ./ruleset/telegramip.mrs
+    interval: 604800
+    proxy: DIRECT
 
 # 域名嗅探：fake-ip 模式下提高按域名分流的准确性
 sniffer:
@@ -75,6 +234,19 @@ dns:
   # default-nameserver（国内 DNS），完全绕过 nameserver-policy 的 geosite 分流，
   # 境外 DNS 查询直接落到国内 DNS 上，是 DNS 泄露的根源。
   fake-ip-filter:
+    # geosite:private（130 条）—— 复用上方已声明的 private 规则集（742B，
+    # 本来只给 nameserver-policy 用），加这一行不产生任何新增下载。
+    # 补上了下面手写清单缺的两类：
+    #   1. 96 条 in-addr.arpa / ip6.arpa 反向解析域 —— PTR 查询拿到 198.18.x
+    #      的假地址毫无意义，某些 NAS/监控工具会因此判定网络异常。
+    #   2. 18 个真实设备/路由器域：tplinkwifi.net / tplogin.cn / tendawifi.com /
+    #      zte.home / my.router / router.ctc / hiwifi.com / phicomm.me /
+    #      peiluyou.com / leike.cc / asusrouter.com / routerlogin.com /
+    #      oasisauth.h3c.com / arubanetworks 两条 / kaspersky 本地更新源等。
+    # 逐条比对确认与 Loyalsoldier/clash-rules 的 private.txt 完全一致（差集 0）。
+    # 下面的手写条目刻意保留：它们是 private 清单之外的补充（音乐 CDN、
+    # 微信回环、NTP、广告过滤器自身），且重复无害。
+    - "rule-set:private"
     # 保留域 / 局域网 / 本机
     - "+.bogon"
     - "+.direct"
@@ -110,6 +282,9 @@ dns:
     - "+.ntp.org.cn"
     - "+.pool.ntp.org"
     - "+.time.edu.cn"
+    # 国家授时中心（NTSC）：上面的 +.ntp.org.cn 与 time.*.edu.cn 都盖不到它，
+    # 且不在 geosite:cn 清单里 —— 借鉴自社区分享配置的唯一 NTP 缺口。
+    - "+.ntsc.ac.cn"
     - "ntp.*.com"
     - "ntp1.*.com"
     - "ntp2.*.com"
@@ -135,6 +310,9 @@ dns:
     # 网络连通性检测
     - "+.msftconnecttest.com"
     - "+.msftncsi.com"
+    # Google Play 服务国内镜像：不在 geosite:cn 也不在 geolocation-!cn，
+    # 走 fake-ip 会让 Play 商店与服务框架校验失败（安卓端才用得到）。
+    - "services.googleapis.cn"
     # 苹果推送与系统更新
     - "+.push.apple.com"
     - "mesu.apple.com"
@@ -170,6 +348,8 @@ dns:
     - "+.n0808.com"
     # 国内服务（网易 / 招行 / 迅雷 / 在线音乐）
     - "+.126.net"
+    # 网易 UU 加速器：靠真实 IP 做加速节点选路，fake-ip 会让它选不到节点
+    - "+.uu.163.com"
     - "+.cmbchina.com"
     - "+.cmbimg.com"
     - "+.sandai.net"
@@ -219,24 +399,183 @@ dns:
   proxy-server-nameserver:
     - "https://223.5.5.5/dns-query"
     - "https://doh.pub/dns-query"
+  # 直连出站专用解析器（mihomo 原生键）。源码：dns/resolver.go 第 615-625 行为它
+  # 建独立 Resolver，adapter/outbound/direct.go 第 29/53-54 行让 DIRECT 出站只用它。
+  # 【为什么必须有】直连各表里有 40 个域名不在 geosite:cn 清单内 —— 汇丰系 22 条、
+  # riskcontrol-direct 5 条、snssdk.com、content.steampowered.com、nasa.gov、
+  # checkip.synology.com 等。没有本键时它们全部落到上面的境外 DoH 兜底：慢，
+  # 且可能拿到海外 CDN 的 IP。有了本键，所有直连流量的解析一律走国内 DoH。
+  # 附带收益：直连解析不再经规则引擎，抵掉一部分 respect-rules: true 的开销。
+  # ⚠️ 刻意【不】写 "system"：软路由是 dnsmasq → mihomo，写 system 会造成
+  #    dnsmasq → mihomo → system → dnsmasq 环路。OpenClash 的 DNS Loop Check
+  #    （yml_change.sh 第 739-770 行）也会把它剔掉并打 TIP 日志。
+  # ⚠️ 刻意【不】开 direct-nameserver-follow-policy（默认 false）：本键的意义
+  #    就是绕开 nameserver-policy 直接用国内 DoH，开了等于白设。
+  # OpenClash 侧安全性：yml_change.sh 第 621-630 行仅在「自定义上游 DNS」开启时
+  # 用 concat 追加，本仓库要求该开关关闭，所以这两条会原样保留。
+  direct-nameserver:
+    - "https://223.5.5.5/dns-query"
+    - "https://doh.pub/dns-query"
   # DNS 查询遵循分流规则出站（境外 DoH 经代理，国内 DoH 直连）
+  # ⚠️ OpenClash 场景：本键会被面板【无条件】覆写（yml_change.sh 第 500 行
+  #    `Value['dns']['respect-rules'] = respect_rules`，不是"仅当未设置时"）。
+  #    所以必须在「覆写设置 → DNS → 遵守路由规则(respect-rules)」里把开关打开，
+  #    否则这里的 true 会被改成 false，下方境外 DoH 兜底将变成明文直连、国内不通。
+  #    验证：grep -n "respect-rules" /etc/openclash/<你的配置>.yaml
   respect-rules: true
   nameserver-policy:
     # ⚠️ 顺序即优先级（dns/resolver.go matchPolicy 顺序遍历、首个命中即 return）。
-    # 这两条【必须】在 geosite:private,cn 之前 —— 它们被 geosite:cn 收录（实测在
-    # cn 清单 111873 条里），放后面会被国内 DoH 抢先命中，泄露检测站自己走国内 DNS。
+    # 下面这一组【必须】在 rule-set:private,cn 之前。共同点：它们都被 geosite:cn
+    # 收录，但我们的规则又把它们送去代理 —— 若让 rule-set:private,cn 抢先命中，
+    # 一个走代理的域名就会用国内 DoH 解析，等于 DNS 泄露。
+    #
+    # 为什么这在 OpenClash 上是真实发生的（不是理论风险）：
+    #   开启「绕过大陆 IP」后，yml_change.sh 第 670-694 行会自动往 fake-ip-filter
+    #   追加 rule-set:oc-cn-domain（= cn.mrs）。这些域名因此被拉出 fake-ip、
+    #   走真实解析，nameserver-policy 才真正生效。桌面端不追加那条，这些域名
+    #   仍是 fake-ip、不查上游，这些条目对它们是无害的空转。
+    #
+    # 维护判据：往任何代理组绑定的表里加域名时，若它同时落在 geosite:cn，
+    #   就要在这里补一条；反之走直连的（如 lf3-static.bytednsdoc.com 由
+    #   custom-direct.list 送 🎯 全球直连）刻意【不】列入，继续用国内 DoH。
     # 刻意不用 YAML anchor 去重：本文件要经 subconverter(yaml-cpp) 反序列化再 emit，
     # anchor 的 round-trip 行为随版本而异，为省两行引入不可验证的中间层不值当。
+    #
+    # --- 泄露检测站（rules/leak-test.list → 代理组）---
     "+.browserleaks.com":
       - "https://1.1.1.1/dns-query"
       - "https://8.8.8.8/dns-query"
     "+.whatismyip.com":
       - "https://1.1.1.1/dns-query"
       - "https://8.8.8.8/dns-query"
+    # --- Apple 媒体 CDN（rules/apple-proxy.list → 🍎 Apple）---
+    # China.list 也收了 mzstatic.com，但 apple-proxy.list 排在它之前，实测胜出。
+    "+.mzstatic.com":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    # --- 券商 / 交易所（rules/finance-proxy.list → 代理组）---
+    # yxzq.com 是华盛 uSMART 的域，web3gate.io 属 Gate 系，两者都在 cn 清单里。
+    "+.yxzq.com":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    "+.web3gate.io":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    # futu.cn 是富途的 .cn 域（rules/finance-proxy.list → 代理组）。它并未被
+    # geosite:cn 明确收录，但 cn 清单里有 TLD 级规则 "+.cn"，一样会命中 ——
+    # 判据是「送去代理的 .cn 域名一律要在这里点名」。实测解析到腾讯云
+    # 111.230.120.89。同表的 futubull.cn 当前无 A 记录（仅 SOA），暂不列入。
+    "+.futu.cn":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    # --- GFWList 独有的两个 .cn 域（rules/custom-proxy.list → 代理组）---
+    # bloomberg.cn 解析到 AWS(15.197.146.156)、lightnovel.cn 到 Cloudflare，
+    # 二者都被 geosite:cn 的 TLD 级规则 "+.cn" 命中，所以必须在这里点名，
+    # 否则会用国内 DoH 去解析一个走代理的域名。
+    "+.bloomberg.cn":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    "+.lightnovel.cn":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    # --- AI 服务里的字节系境外接口（rules/ai-extra.list → 🤖 AI 服务）---
+    # 父域 bytedance.com / zijieapi.com / mchost.guru 都在 cn 清单，
+    # 但这几个具体主机是境外节点，必须用境外 DoH 才拿得到正确的海外 IP。
+    "+.abtestvm-sg.bytedance.com":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    "+.starling.zijieapi.com":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    "+.trae-api-sg.mchost.guru":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    # --- 微软 Bing / Live 全族（rules/ai-extra.list 的 Copilot 域 + rules/bing-proxy.list）---
+    # 用父域通配而非逐条点名，判据：本仓库【没有任何】bing.com / bing.net /
+    # live.com 子域走直连 —— www.bing.com 与 r.bing.com 在 ai-extra.list 走
+    # 🤖 AI 服务，cn.bing.com / th.bing.com / cn.mm.bing.net / ditu.live.com
+    # 在 bing-proxy.list 走代理组，其余由 Global.list 送出去。所以整族用境外 DoH
+    # 最简洁也最安全。这几个域全部被 geosite:cn 收录（cn.bing.com / cn.bing.net /
+    # th.bing.com / bing.com.cn / ditu.live.com / bj1.api.bing.com 实测都在清单里），
+    # 不点名就会用国内 DoH 解析一个走代理的域名。
+    "+.bing.com":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    "+.bing.net":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    "+.bing.com.cn":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    "+.live.com":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    "cn.windowssearch.com":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
+    # services.googleapis.com —— 配合下方 hosts 里的域名改写使用。
+    # 链路：客户端查 services.googleapis.cn → hosts 改写成 services.googleapis.com
+    # （dns/middleware.go:39-52 重写 Question 并合成 CNAME）→ 改写后的域名【重新】
+    # 走一遍 nameserver-policy。若不点名，它会落到末位的 rule-set:private,cn 吗？
+    # 不会 —— googleapis.com 不在 geosite:cn 里，会落到 nameserver 的境外 DoH，
+    # 结果本来就是对的。但仍显式写一条，理由有两个：
+    #   1. 判据显式化：这个域必须走境外 DoH 才能拿到 Google 真实 IP
+    #      （实测国内 DNS 对 services.googleapis.cn 只回 180.163.151.162 且常超时，
+    #       而境外 DoH 对 .com 版本回 172.217.11x.4 一组正常地址）；
+    #   2. 防将来误伤：一旦有人往 nameserver-policy 里加了 +.googleapis.com 之类的
+    #      国内 DoH 条目，或上游 geosite:cn 收录了 googleapis.com，这条能挡住。
+    "services.googleapis.com":
+      - "https://1.1.1.1/dns-query"
+      - "https://8.8.8.8/dns-query"
     # 国内与内网域名走国内 DoH（白名单式收窄，其余一律兜底到境外 DoH）
-    "geosite:private,cn":
+    # rule-set: 前缀引用上方 rule-providers 里的域名集合（mihomo 原生语法，
+    # 官方 DNS 文档示例即 'rule-set:cn'）；behavior 必须是 domain，ipcidr 不可用于此。
+    "rule-set:private,cn":
       - "https://223.5.5.5/dns-query"
       - "https://doh.pub/dns-query"
+
+# ---------------- hosts：DoH 服务器自举 + 一处域名改写 ----------------
+# mihomo 的 hosts 支持「域名 → 域名」改写：dns/middleware.go 第 39-52 行发现
+# 目标是域名时会重写 Question、合成一条 CNAME 再继续正常解析流程。
+# use-hosts / use-system-hosts 不写 —— config/config.go 第 504-505 行默认已是 true。
+# OpenClash 侧：yml_change.sh 第 707-711 行只对 hosts 做 merge，不会删掉这里的条目。
+hosts:
+  # 四个 DoH 服务器自身的 IP，避免"要解析 DoH 域名却还没有可用解析器"的冷启动窗口。
+  #
+  # ⚠️【当前只有 doh.pub 这一条真正生效】2026-08-14 复核：
+  #   本文件的 nameserver / proxy-server-nameserver / direct-nameserver 里，
+  #   除 https://doh.pub/dns-query 之外全部写成 IP 形式的 DoH URL
+  #   （https://223.5.5.5/ , https://1.1.1.1/ , https://8.8.8.8/），
+  #   IP 形式本身不产生 DNS 查询，所以 dns.alidns.com / dns.cloudflare.com /
+  #   dns.google 这三条 hosts 永远不会被命中。
+  #   刻意保留而不删：预留：将来若改用域名形式的 DoH 时生效
+  #   （例如把 nameserver 换成 https://dns.google/dns-query，那一刻这三条立即
+  #    起作用，省掉一轮 default-nameserver 引导查询；届时不必重新去查 IP）。
+  #   零成本 —— hosts 是内存里的小 map，未命中的条目不参与任何查询路径。
+  "dns.alidns.com": ["223.5.5.5", "223.6.6.6"]
+  "doh.pub": ["1.12.12.12", "120.53.53.53"]
+  "dns.cloudflare.com": ["1.1.1.1", "1.0.0.1"]
+  "dns.google": ["8.8.8.8", "8.8.4.4"]
+  # Google Play 服务的国内镜像域早已半死（实测只回 180.163.151.162 且常超时），
+  # 改写到 .com 后由规则送去代理，Play 商店与服务框架才能正常校验。
+  # 上方 fake-ip-filter 里的 services.googleapis.cn 保留：hosts 改写发生在
+  # fake-ip 之前（middleware.go 第 236-242 行 withHosts 先入链），两者不冲突。
+  # DNS 侧配套：上方 nameserver-policy 已为改写后的 services.googleapis.com
+  # 点名境外 DoH（改写后的域名会重新过一遍 policy，见那里的注释）。
+  "services.googleapis.cn": ["services.googleapis.com"]
+
+# ---------------- NTP ----------------
+# OpenClash 会无条件把 ntp.enable 设为 true（yml_change.sh 第 543 行），但
+# server / port / interval / write-to-system 都是"仅当未设置时才写"（544-547 行），
+# 所以这里写死的值在路由器上同样生效。
+# server 用阿里云（实测 203.107.6.88）而非面板默认的 time.apple.com —— 国内更快。
+# write-to-system: false —— 软路由自己有 NTP 客户端，不该让 mihomo 去改系统时间。
+ntp:
+  enable: true
+  server: "ntp.aliyun.com"
+  port: 123
+  interval: 60
+  write-to-system: false
 
 # ---------------- TUN：接管全部流量（含 UDP）----------------
 # WebRTC/STUN 是 UDP 流量，仅开"系统代理"根本管不到它，必须开 TUN。

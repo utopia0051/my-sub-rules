@@ -1,0 +1,49 @@
+# ===================================================================
+# riskcontrol-direct.list —— 国内风控 / 反欺诈 / 推送 SDK 直连
+# 绑定分组：🎯 全球直连（basic.ini 为 DIRECT）
+#
+# 【为什么需要这张表】
+# 国内银行与支付类 App 在登录、改密、转账、实名认证等环节会调用第三方风控
+# SDK 做设备指纹与行为验证。这些请求若走代理，出口 IP 与设备特征、定位不一致，
+# 风控侧判为异常 —— 表现是登录卡在验证步骤、收不到短信验证码、转账被拦。
+# 走直连不影响安全性（本来就是国内服务），只是让特征保持一致。
+#
+# 【为什么这几条必须手动加】
+# 下列域名实测既不在 geosite:cn（111304 条）也不在 China.list / Global.list。
+# 其中三条更反直觉 —— 它们解析到 Cloudflare，因此也不在 geolocation-!cn 的
+# 反面，而是一路落到兜底组走代理：
+#   dingxiangyun.com  104.21.89.232 / 172.67.165.193  (Cloudflare)
+#   antpay.com        172.67.211.153 / 104.21.53.96   (Cloudflare)
+#   miot-spec.com     104.21.53.243 / 172.67.220.177  (Cloudflare)
+# 国内 App 调一个挂在 Cloudflare 上的国内风控服务，走代理更容易被判异常。
+#
+# 【与广告表的关系】
+# 这 6 条实测在 AdvertisingLite / AdRules / BanProgramAD / Hijacking 里
+# 冲突数均为 0，所以本表可以安全地排在广告段【之前】（与 finance-direct 同段）。
+# ⚠️ 新增条目前请先确认它没有被广告表收录 —— 极光推送（jpush.cn / jiguang.cn）、
+#    友盟（umeng.com）、腾讯鹰眼（aegis.qq.com）都在广告表里，刻意不收进本表：
+#    它们确实是统计/埋点域，拦掉不影响银行核心功能，放行反而丢失广告过滤。
+#
+# 【已剔除的死域名】（实测无 A 记录，社区模板里常见的抄录错误）
+#   tongduncdn.com / trustdevice.net / rongcloud.cn / antfinancial.com
+# 【已被现有规则覆盖，无需重复】
+#   tongdun.net / ishumei.com / geetest.com / rong360.com（均在 China.list + geosite:cn）
+# ===================================================================
+
+# --- 数美科技 风险雷达（银行 App 设备风控）---
+DOMAIN-SUFFIX,riskradar.net
+
+# --- 顶象科技 设备指纹 / 无感验证 ---
+DOMAIN-SUFFIX,dingxiangyun.com
+
+# --- 蚂蚁支付安全 ---
+DOMAIN-SUFFIX,antpay.com
+
+# --- 微信支付（.cn 域，wechatpay 主站在 geosite:cn，此域不在）---
+DOMAIN-SUFFIX,wechatpay.cn
+
+# --- 融云 IM（多家银行 App 的在线客服与消息通道）---
+DOMAIN-SUFFIX,rongcloud.com
+
+# --- 米家设备规格接口（智能家居联动，走代理会导致设备离线）---
+DOMAIN-SUFFIX,miot-spec.com

@@ -1,0 +1,43 @@
+# ===================================================================
+# steam-download.list —— Steam 游戏下载 CDN 直连（补 SteamCN.list 的缺口）
+# 绑定分组：🎯 全球直连（basic.ini 为 DIRECT）
+#
+# 【设计意图：下载直连、浏览走代理】
+# Steam 的域名要分两类对待，本仓库现有分工如下：
+#   · 下载 / 内容分发 → 直连（国内 CDN 或港区节点带宽足，走代理反而慢且烧流量）
+#       mirror/SteamCN.list 已收 16 条：steamcontent.com / cm.steampowered.com /
+#       steamusercontent.com，以及 dl.steam.clngaa.com / st.dl.eccdnx.com /
+#       steampowered.com.8686c.com 等国内加速域
+#   · 商店 / 社区 / 登录 / API → 代理（国内直连打开慢、图片刷不出、社区被墙）
+#       store. / api. / help. / login.steampowered.com 与 steamcommunity.com
+#       都落在 geolocation-!cn，由大表送去代理，无需额外规则
+# 本表只补 SteamCN.list 漏掉的 2 个下载域，不动上面任何一类。
+#
+# 【为什么这 2 条必须手动加】
+# 它们既不在 geosite:cn 也不在 SteamCN.list，但都被 geolocation-!cn 的
+# steampowered.com 命中 —— 不加就跟着商店一起走代理，等于用机场流量下游戏。
+#
+#   content.steampowered.com        depot 内容分发的规范域，实际下载主机是
+#                                   cache1-hkg1. / cache4-sha1. 之类的子域，
+#                                   故用 DOMAIN-SUFFIX 覆盖整棵子树。
+#   content-origin.steampowered.com 回源地址。实测国内 DNS 解析到
+#                                   103.28.54.146/137（Valve 香港），
+#                                   1.1.1.1 解析到 162.254.195.4/5（美国）——
+#                                   直连拿香港 IP 正是我们要的结果。
+#
+# 线索来自 SukkaW/Surge 的 Clash/domainset/game-download.txt。
+# 该表另有 50 条（暴雪 blzddist*-a.akamaihd.net、Epic download*.epicgames.com、
+# 育碧 cdn.ubi.com、任天堂 wup.shop.nintendo.net 等），刻意【不】整表引用：
+#   · Epic 段与本仓库 rules/epic.list 的"始终走代理"决策直接冲突
+#     （你要的是开代理时 Epic 全程走代理，国内直连太慢）
+#   · 暴雪 / 育碧 / 任天堂 / PlayStation 的下载域已被 geolocation-!cn 收走代理，
+#     没有国内 CDN 可用，改直连只会更慢
+#   · edge.steam-dns.top.comcast.net 是 Comcast 给美国用户的 Steam 缓存，无关
+#
+# ⚠️ 位置要求：必须紧随 mirror/SteamCN.list（同属"特殊直连"段），且排在
+#    Global.list / RULE-SET,proxy 之前，否则会被 steampowered.com 抢走。
+#    与三张广告表冲突数实测为 0，可安全放在广告段之前。
+# ===================================================================
+
+DOMAIN-SUFFIX,content.steampowered.com
+DOMAIN,content-origin.steampowered.com

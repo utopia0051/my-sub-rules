@@ -32,3 +32,10 @@ DOMAIN-SUFFIX,stun.l.google.com
 DOMAIN-SUFFIX,stun.cloudflare.com
 DOMAIN-SUFFIX,stun.services.mozilla.com
 DOMAIN-SUFFIX,global.stun.twilio.com
+
+# 国内 CDN 厂商自建 STUN（来源 SukkaW/Surge 的 Clash/non_ip/reject.txt）
+#   这是本仓库防泄露此前唯一的空白点：它既不在上面的 8 条端口规则覆盖范围内
+#   （走非标端口时 3478/5349/19302-19309 一条也命中不了），也不在
+#   mirror/STUN.list 那 366 条域名里，更不在任何广告表 —— 完全没人管。
+#   实测解析到 139.224.233.67（阿里云上海）。
+DOMAIN,stun.smartgslb.com
