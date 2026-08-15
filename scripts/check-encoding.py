@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-check-encoding.py —— 提交前自检：编码、行尾、分组名引用完整性。
+check-encoding.py —— 提交前自检：编码、行尾、分组名引用完整性、ruleset 行数上限。
 
 用法：在仓库根目录执行  python scripts/check-encoding.py
 （Windows 上若要看中文报告，先设 $env:PYTHONUTF8="1"；本脚本报告体为 ASCII，
@@ -22,6 +22,7 @@ subconverter 不会报错，只会静默产出一份分流全错的配置。
   5. 每条 ruleset= 的分组名，都能在同一文件的 custom_proxy_group= 里找到
      （DIRECT / REJECT / REJECT-DROP / GLOBAL / PASS 等内置策略除外）
   6. 每条 ruleset= 引用的本仓库 rules/ 路径，文件确实存在
+  7. 每份 ini 的 ruleset= 行数不超过 subconverter 的默认上限 64（详见下方说明）
 退出码：有问题返回 1，全绿返回 0。
 """
 import os
@@ -42,6 +43,37 @@ BUILTIN_POLICIES = {
 SKIP_DIRS = {".git", "_tmp", "__pycache__", "node_modules"}
 BINARY_EXT = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".mrs",
               ".dat", ".mmdb", ".zip", ".gz", ".7z"}
+
+# ruleset= 行数上限。为什么必须自检（2026-08-15 实测踩过）：
+#   subconverter 的 max_allowed_rulesets 默认是 64
+#   （src/handler/settings.h:67 编译期默认值，base/pref.example.toml:339 也是 64；
+#     只有 pref.example.yml / .ini 里写的是 0=不限制），
+#   而 src/main.cpp:122-141 的 pref 选择顺序是 toml 优先，官方 docker 镜像里
+#   只带 example，首次启动会把 pref.example.toml 复制成 pref.toml —— 于是
+#   docker 部署默认就是 64。
+#   超限时 src/handler/settings.cpp:1248 只写一行 WARNING 日志并 return -1，
+#   接着 src/handler/interfaces.cpp:469 的 `if (loadExternalConfig(...) == 0)`
+#   直接跳过整个分支：clash_rule_base、custom_proxy_group、ruleset 全部不生效，
+#   改用后端内置默认模板出配置，HTTP 状态码依然是 200。
+#   后果是静默的、且远不止分组名变样：生成的 yaml 里没有 base 的 dns 段，
+#   OpenClash 会因 nameserver 为空触发 yml_change.sh:775-779 的兜底，
+#   塞进 114.114.114.114 / 119.29.29.29 / 8.8.8.8 / 1.1.1.1 —— 明文国内 DNS，
+#   正是本仓库要防的泄露。所以这一项按 error 处理，不是 warning。
+RULESET_HARD_LIMIT = 64
+# 留 4 行余量就提醒，免得下次加规则时正好踩线才发现
+RULESET_WARN_AT = 60
+
+# 本仓库的目标后端（自建 subconverter on docker，subapi.aitools.pp.ua）已经把
+# max_allowed_rulesets 设为 0，所以超过 64 只提示、不报错 —— 否则这个脚本会长期
+# 红着，README 里「退出码非 0 就不要 push」那条规矩就形同虚设，真有编码损坏时
+# 也会被习惯性忽略。
+# 什么时候要改回 False：换用公共后端或别人的后端；或者容器被 docker pull /
+# docker rm 重建过（那会让 pref.toml 回到镜像默认的 64，见上面的说明）。
+# 也可以不改这里，临时加 --strict-ruleset 参数跑一次严格检查。
+BACKEND_RULESET_LIMIT_LIFTED = True
+STRICT_RULESET = "--strict-ruleset" in sys.argv
+
+warnings = []
 
 # Windows PowerShell 5.1 只有见到 BOM 才会把 .ps1 当 UTF-8 读，否则按系统 ANSI
 # 代码页解码，脚本里的中文全废。所以 .ps1 是唯一必须带 BOM 的类型。
@@ -133,12 +165,37 @@ def check_ini(path, text):
     return len(defined), rulesets
 
 
+def check_ruleset_budget(rel, rulesets):
+    """返回给 main 打印用的状态标记。"""
+    if rulesets > RULESET_HARD_LIMIT:
+        msg = ("ruleset lines = %d > %d (subconverter's default "
+               "max_allowed_rulesets): on a default backend the whole external "
+               "config is silently ignored -- needs max_allowed_rulesets=0 in "
+               "the backend pref, or merge inline ruleset lines into a .list"
+               % (rulesets, RULESET_HARD_LIMIT))
+        if BACKEND_RULESET_LIMIT_LIFTED and not STRICT_RULESET:
+            warnings.append("%s: %s" % (rel, msg))
+            return "over default limit"
+        fail(rel, 0, msg)
+        return "OVER LIMIT"
+    if rulesets > RULESET_WARN_AT:
+        warnings.append("%s: ruleset lines = %d, only %d left before the default "
+                        "limit of %d" % (rel, rulesets,
+                                         RULESET_HARD_LIMIT - rulesets,
+                                         RULESET_HARD_LIMIT))
+        return "near limit"
+    return ""
+
+
 def rule_count(text):
     return sum(1 for l in text.splitlines()
                if l.strip() and not l.strip().startswith("#"))
 
 
 def main():
+    if STRICT_RULESET:
+        print("(--strict-ruleset: ruleset count over %d is an error)"
+              % RULESET_HARD_LIMIT)
     print("== config/*.ini ==")
     for name in sorted(os.listdir(CONFIG_DIR)):
         if not name.endswith(".ini"):
@@ -148,7 +205,8 @@ def main():
         if text is None:
             continue
         groups, rulesets = check_ini(path, text)
-        print("  %-24s groups=%-3d ruleset=%-3d" % (name, groups, rulesets))
+        note = check_ruleset_budget(rel_of(path), rulesets)
+        print("  %-24s groups=%-3d ruleset=%-3d %s" % (name, groups, rulesets, note))
 
     print("== rules/*.list ==")
     for name in sorted(os.listdir(RULES_DIR)):
@@ -179,6 +237,11 @@ def main():
     print("  scanned %d additional text files" % checked)
 
     print("")
+    if warnings:
+        print("WARNINGS: %d" % len(warnings))
+        for w in warnings:
+            sys.stdout.write("  " + w.encode("ascii", "replace").decode("ascii") + "\n")
+        print("")
     if problems:
         print("PROBLEMS: %d" % len(problems))
         for p in problems:

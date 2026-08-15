@@ -99,6 +99,109 @@ raw 访问不稳可用 jsDelivr 加速：`https://cdn.jsdelivr.net/gh/utopia0051
 > `docker run -d --restart=always --name subconverter -p 25500:25500 aethersailor/subconverter-extended:latest`
 > 公共后端能看到你的订阅链接和自建节点信息，有记录风险：临时可用该项目演示站 `https://api.asailor.org`，长期强烈建议自建。
 
+> ⚠️ **自建后端必须把 `max_allowed_rulesets` 设为 `0`（否则整份远程配置被静默丢弃）**
+>
+> 2026-08-15 实测踩到：本仓库 `config/openclash.ini` 的 `ruleset=` 行数从 60 涨到 73 后，后端返回的 yaml 变成了 ACL4SSR 那套 `🔰 节点选择` / `♻️ 自动选择` / `🎥 NETFLIX` 分组，**且完全没有 `dns:` 段**——`clash_rule_base`、`custom_proxy_group`、`ruleset` 全部没生效，用的是后端内置默认模板，而 HTTP 状态码依然是 **200**，没有任何报错。
+>
+> 因果链（`asdlokj1qpi233/subconverter` 源码）：`src/handler/settings.h:67` 的编译期默认值是 `maxAllowedRulesets = 64`；`base/pref.example.toml:339` 也写着 `max_allowed_rulesets = 64`（而 `pref.example.yml` / `pref.example.ini` 里都是 `0`）；`src/main.cpp:122-141` 的 pref 选择顺序是 **toml 优先**，官方 docker 镜像里只带 `pref.example.*`，首次启动会把 `pref.example.toml` 复制成 `pref.toml`——所以 **docker 部署默认就是 64**。超限时 `src/handler/settings.cpp:1248` 只写一行 `LOG_LEVEL_WARNING` 就 `return -1`，而 `src/handler/interfaces.cpp:469` 是 `if (loadExternalConfig(...) == 0)`，非 0 就跳过整个分支。
+>
+> **后果远不止分组名变样**：生成的 yaml 里没有 base 的 `dns` 段，OpenClash 会因 `dns.nameserver` 为空触发 `yml_change.sh:775-779` 的兜底，塞进 `114.114.114.114 / 119.29.29.29 / 8.8.8.8 / 1.1.1.1` 并加上 fallback，`proxy-server-nameserver` 同样被 806 行补成这四个——**混合国内明文 DNS，正是本仓库要防的泄露**。插件日志里会出现「检测到 DNS 选项下的 Nameserver 未设置服务器，开始补全…」与「【Respect-rules】启用时 Proxy-server-nameserver 必须配置…」两条提示，看到它们就该怀疑这里。顺带那份回退配置有 10217 条规则 / 527KB，对低配软路由也不友好。
+>
+> 改法（容器名按 `docker ps` 实际的填）：
+>
+> ```bash
+> docker exec subconverter grep -n 'max_allowed' /base/pref.toml      # 应看到 = 64
+> docker exec subconverter sed -i 's/^max_allowed_rulesets *= *64/max_allowed_rulesets = 0/' /base/pref.toml
+> docker restart subconverter                                        # pref 只在启动时读
+> ```
+>
+> `0` 在 `settings.cpp:1248` 的 `if(global.maxAllowedRulesets && ...)` 里会短路成「不检查」。若容器里是 `pref.yml` / `pref.ini`，语法分别为 `max_allowed_rulesets: 0` 和 `max_allowed_rulesets=0`。
+>
+> **必须持久化**：`docker exec sed` 改的是容器可写层，`docker pull` 新镜像或 `docker rm` 重建后会回到镜像默认的 64，且没有任何提示，只表现为分组又变样。把文件拷到宿主机再挂载进去，完整流程见下方「自建 subconverter 后端的 pref 维护」。
+>
+> 验证：`curl -s 'http://127.0.0.1:25500/sub?target=clash&url=<任意节点>&config=<本仓库 ini 的 raw URL>' | grep -E '^\s+- name:|^dns:'`，出现 `dns:` 与 `🔀机场or单个切换` 那套分组才算通。仓库侧 `scripts/check-encoding.py` 已内置 `ruleset=` 行数检查（阈值 60 提醒 / 64 硬线），`--strict-ruleset` 参数可把超限当错误。
+
+### 自建 subconverter 后端的 pref 维护
+
+以下是 2026-08-15 在本项目的自建后端上实际走通的完整流程（docker 部署，镜像 `asdlokj1qpi23/subconverter:latest`，后端版本 `v0.9.9-6e94f49`）。示例容器名为 `subconverter`，按 `docker ps` 里的实际名字替换。
+
+**理解前提：`pref.toml` 默认不在镜像里。** `src/main.cpp:122-141` 的 pref 选择顺序是 `pref.toml` → `pref.yml` → `pref.ini`，都不存在就把 `pref.example.toml` 复制一份成 `pref.toml`。官方镜像只带三份 `pref.example.*`，所以容器**首次启动时自动生成**了 `/base/pref.toml`，它只存在于容器的可写层。判断依据是文件时间戳：
+
+```bash
+docker exec subconverter ls -l /base | grep -i pref
+# pref.example.ini/.toml/.yml 是镜像构建时间，pref.toml 是容器首启时间 -> 可写层
+```
+
+可写层的寿命跟容器绑定。`docker restart` 不影响它，但 `docker rm` 后重建、或 `docker pull` 新镜像再重建，可写层就没了，新容器又会从 example 复制一份全新的 `pref.toml`，所有改动归零。所以流程分两步：先改、再持久化。
+
+**第一步：改容器里的 pref**
+
+```bash
+docker exec subconverter grep -n 'max_allowed' /base/pref.toml
+docker exec subconverter sed -i 's/^max_allowed_rulesets *= *64/max_allowed_rulesets = 0/' /base/pref.toml
+docker exec subconverter grep -n 'max_allowed' /base/pref.toml   # 必须回显 = 0
+docker restart subconverter && sleep 3 && curl -s http://127.0.0.1:25500/version
+```
+
+**第二步：拷到宿主机并挂载回去**
+
+```bash
+mkdir -p /opt/subconverter
+docker cp subconverter:/base/pref.toml /opt/subconverter/pref.toml
+grep -n 'max_allowed_rulesets' /opt/subconverter/pref.toml   # 确认是 0，再往下做
+```
+
+⚠️ **上面这条 grep 没确认之前，不要执行任何删容器的操作**，否则改动就丢了（重启会重新从 example 生成，但又变回 64）。
+
+接着看当初容器是怎么起的：
+
+```bash
+docker inspect subconverter --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}'
+```
+
+有输出（一个路径）= docker compose 起的。去那个目录给服务加两行 `volumes`，然后 `docker compose up -d`，compose 会自己重建容器：
+
+```yaml
+services:
+  subconverter:
+    image: asdlokj1qpi23/subconverter:latest
+    container_name: subconverter
+    ports:
+      - "25500:25500"
+    volumes:
+      - /opt/subconverter/pref.toml:/base/pref.toml:ro
+    restart: always
+```
+
+输出为空 = `docker run` 起的，需要手动重建。先把原始参数捞出来（端口映射必须照抄，反代指向的端口不能变）：
+
+```bash
+docker inspect subconverter --format '{{json .Config.Cmd}} {{json .HostConfig.PortBindings}} {{json .Config.Env}}'
+docker rm -f subconverter
+docker run -d --restart=always --name subconverter \
+  -p 25500:25500 \
+  -v /opt/subconverter/pref.toml:/base/pref.toml:ro \
+  asdlokj1qpi23/subconverter:latest
+docker exec subconverter grep -n 'max_allowed_rulesets' /base/pref.toml   # 应为 0
+curl -s http://127.0.0.1:25500/version
+```
+
+`docker rm -f` 会中断服务十几秒，期间订阅转换不可用；这一步不可逆，所以前面要先确认宿主机那份文件存在。
+
+**第三步：关掉 debug 日志（可选）**
+
+镜像默认 `log_level = "debug"` + `print_debug_info = true`，日志量很大。挂载之后直接编辑宿主机上的文件即可（`:ro` 只禁止容器内改写，宿主机照常可改）：
+
+```bash
+sed -i 's/^log_level = "debug"/log_level = "info"/; s/^print_debug_info = true/print_debug_info = false/' /opt/subconverter/pref.toml
+grep -n 'log_level\|print_debug_info\|max_allowed_rulesets' /opt/subconverter/pref.toml
+docker restart subconverter && sleep 3 && curl -s http://127.0.0.1:25500/version
+```
+
+预期回显 `log_level = "info"` / `print_debug_info = false` / `max_allowed_rulesets = 0` 三行。**两个都要改**：`src/handler/settings.cpp:518-519` 是 `if(global.printDbgInfo) global.logLevel = LOG_LEVEL_VERBOSE; else switch(hash_(log_level))`——`print_debug_info` 为真时直接顶到 `VERBOSE`，`log_level` 那一行整个被跳过，只改一个等于白改。
+
+**日常维护**：改任何 pref 项都是「编辑 `/opt/subconverter/pref.toml` → `docker restart subconverter`」，pref 只在启动时读，不重启不生效。`max_allowed_rules` 与 `max_allowed_download_size` 在 example 里本来就是 `0`，不用动——所以 8 万条规则、4MB 输出的 `sub-rules.ini` 一直正常，被卡住的只跟 `ruleset=` 的**行数**有关。
+
 ## 完整版分组一览
 
 | 分组 | 默认 | 说明 |
@@ -253,6 +356,7 @@ OpenClash 是 OpenWrt 上的 mihomo 内核插件。有三份配置可选：
 > 5. `scripts/sync-mirror.ps1` 是**唯一必须带 UTF-8 BOM** 的文件。Windows PowerShell 5.1 只有见到 BOM 才把 `.ps1` 当 UTF-8 读，否则按系统 ANSI 代码页解码，脚本里的中文注释和字符串会直接乱码。其余所有文件都是无 BOM UTF-8。
 > 6. 行尾由仓库根目录的 `.gitattributes` 强制统一为 LF（`* text=auto eol=lf`）。别手动改回 CRLF，也别依赖各人的 `core.autocrlf`——混合行尾会让 diff 变成整文件重写，把真实改动埋掉。
 > 7. **改完务必跑一遍自检**：`python scripts/check-encoding.py`（Windows 上想看中文报告先设 `$env:PYTHONUTF8="1"`）。它会检查 UTF-8 合法性、BOM、替换字符、连续半角问号、LF 行尾与文件末尾换行，并逐条核对每个 `ruleset=` 的分组名在同文件的 `custom_proxy_group=` 里有定义、引用的 `rules/` 文件在仓库里真实存在。退出码非 0 就说明有问题，不要 push。
+> 8. **`ruleset=` 行数是有上限的，加规则时留意自检里的 WARNINGS**。subconverter 的 `max_allowed_rulesets` 默认 64，超限会**静默丢弃整份远程配置**（详见上面「使用方法」里那段说明）。自检脚本按 60 提醒、64 硬线：本仓库目标后端已设 `0`，所以超限只报 warning（脚本里 `BACKEND_RULESET_LIMIT_LIFTED = True`）；换后端或容器被重建后请改成 `False`，或临时跑 `python scripts/check-encoding.py --strict-ruleset` 当错误处理。想压行数的办法是把内联条目合并进 `.list`（如 11 条 `DST-PORT` 合成一张表能省 10 行），代价是多一次 HTTP 拉取。
 
 ## 致谢
 
