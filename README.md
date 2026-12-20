@@ -5,7 +5,7 @@ subconverter 远程配置 ×2 + Clash/mihomo 基础模板。相比旧版 [utopia
 1. **规则新鲜且完全自主可控**：旧版把 90+ 个规则快照拷进仓库后三年不更新，分流烂掉——根因是"有副本、无更新机制"。新版采用**带同步机制的镜像**：社区规则（上游 [blackmatrix7/ios_rule_script](https://github.com/blackmatrix7/ios_rule_script)）收在本仓库 `rules/mirror/` 下，每个文件头部记录上游地址和同步时间，`MANIFEST.txt` 是完整来源清单，跑一次 `scripts/sync-mirror.py`（或让 Claude/agent 执行）即可全部刷新。上游删库不受影响，规则也不会再冻死。
 2. **防 DNS 泄露**：旧版没有指定 `clash_rule_base`，DNS 吃后端默认模板。新版自带 `base/clash_base.yml`：fake-ip 模式 + 全程加密 DoH + 节点域名专用解析。
 3. **防 WebRTC/UDP 泄露**：`🔒 隐私防护` 分组拦截 STUN（域名+端口双重匹配），配合 TUN 模式，WebRTC 检测不再暴露真实 IP。
-4. **保留你的节点分组习惯**：`✈️ 机场订阅` 与 `🚀 遵纪守法小组`（自建）沿用旧配置的同一套正则，去掉了多余的 `Proxies` 混合组；旧配置里的个人规则（PT 站直连、NTP/ddns 直连、暴雪代理等）已全部迁移到 `rules/` 下。
+4. **区分机场与自建节点**：双来源配置按当前机场节点的专属命名标签分到 `✈️ 机场订阅`，其余节点进入 `🚀 遵纪守法小组`；去掉了多余的 `Proxies` 混合组，个人规则已迁移到 `rules/` 下。
 
 ## 仓库结构
 
@@ -16,6 +16,7 @@ config/shadowrocket.ini   Shadowrocket 专用（iOS）：同分组、STUN 端口
 config/sub-rules-adblock.ini        【可选/备用】硬核去广告版：= sub-rules.ini + Cats-Team AdRules
 config/openclash.ini      软路由精简版：.mrs 规则集替代大表、手动选节点、防泄露完整
 config/openclash-jichang.ini  软路由精简版·仅机场订阅：规则同 openclash.ini，只留一个机场节点组
+config/openclash-dange.ini    软路由精简版·仅自建节点：规则同 openclash.ini，只留一个自建节点组
 base/clash_base.yml       Clash/mihomo 基础模板（DNS 防泄露、sniffer、TUN 参数、rule-providers）
 base/shadowrocket.conf    Shadowrocket 基础模板（Surge 格式，DoH + 关 IPv6）
 rules/claude-code.list    Claude/Claude Code 完整域名（API/CDN/认证/遥测/IP 段）
@@ -70,12 +71,13 @@ scripts/sync-mirror.ps1   镜像同步脚本（Windows 一键版）
 
 ## 节点分组机制
 
-沿用你旧配置的正则，按**节点名关键字**区分来源：
+按**节点名关键字**区分来源：
 
-- `✈️ 机场订阅`：节点名含 `机场订阅 / IEPL / 实验性 / 高级 / 标准` 任一关键字
+- `✈️ 机场订阅`：当前机场节点名含 `奶爸 / 三网 / 移联 / 移动优化 / hinet / VNPT / IIJ / Residential / KT家宽 / v6` 任一关键字
 - `🚀 遵纪守法小组`：其余所有节点（即自建节点）
 
-> ⚠️ 换机场后如果节点命名风格变了，要同步修改 `config/sub-rules.ini` 里**两行**分组正则的关键字（正选和反选各一行）。
+> ⚠️ 当前机场专属标签取自你提供的节点清单；换机场或节点命名风格变化后，需同步修改所用配置中机场组与自建组的匹配关键字（两行都要改）。
+> ⚠️ 机场订阅附带的流量/到期/公告条目不是节点，通常不带上述标签；建议在前端“排除节点”填写 `剩余流量|距离下次重置|套餐到期|节点不通|高倍率节点|节点频繁故障|TG频道|官网`，避免这些条目被归入自建组。你之前提到要排除的官网和 TG 频道也包含在内。
 > ⚠️ 转换时只挂机场订阅、没有自建节点（或反过来）会产生空组，部分客户端会报错——两类节点至少各有一个时才用完整版，否则用精简版。
 
 ## 使用方法
@@ -256,7 +258,9 @@ OpenClash 是 OpenWrt 上的 mihomo 内核插件。有三份配置可选：
   代价：首次需下载 15 个 `.mrs` 分类文件，**实测总量约 780KB**（明细见上方「规则数据源」）。相比早先的 geodata 方案（21MB+ 且要额外拖 ASN mmdb）省两个数量级；请求数从 3 个变 15 个，但单文件小、失败重试代价低，且都配了 `proxy: DIRECT`，订阅失效时规则集照常更新。
 - **弱软路由 + 只挂机场订阅（没有自建节点）** → 用 `config/openclash-jichang.ini`。分流规则与 `openclash.ini` 相同（同一套 `.mrs` 精简规则、同样的防泄露），区别只在节点分组：去掉 `🔀机场or单个切换` 和 `🚀 遵纪守法小组`，只留一个 `✈️ 机场订阅` 组用 `.*` 收全部节点，共 **10 个分组**。
   远程配置：`https://raw.githubusercontent.com/utopia0051/my-sub-rules/main/config/openclash-jichang.ini`
-  为什么需要单独一份：`openclash.ini` 的两个来源组靠**节点名关键字**（`机场订阅|IEPL|实验性|高级|标准`）互补切分，只挂机场订阅时必有一组匹配到 0 个节点，subconverter 不会删空组、而是塞一个 `DIRECT` 占位——面板里就多出一个「选中即直连」的壳组，误点等于全部流量裸奔。用 `.*` 全收则不筛关键字，换机场、机场改节点命名风格都不用动配置。
+  为什么需要单独一份：`openclash.ini` 的两个来源组靠**节点名关键字**（`奶爸|三网|移联|移动优化|hinet|VNPT|IIJ|Residential|KT家宽|[Vv]6`）互补切分，只挂机场订阅时必有一组匹配到 0 个节点，subconverter 不会删空组、而是塞一个 `DIRECT` 占位——面板里就多出一个「选中即直连」的壳组，误点等于全部流量裸奔。用 `.*` 全收则不筛关键字，换机场、机场改节点命名风格都不用动配置。
+- **弱软路由 + 只挂自建节点（多个单节点组成的订阅）** → 用 `config/openclash-dange.ini`。分流规则与 `openclash.ini` 相同，只留一个 `🚀 遵纪守法小组`，用 `.*` 收取订阅里的所有节点，不按名称关键字过滤；适合自建订阅独立导入，避免空的机场组。节点为 `select` 手动选择。
+  远程配置：`https://raw.githubusercontent.com/utopia0051/my-sub-rules/main/config/openclash-dange.ini`
 
 > `openclash-jichang.ini` 与其余配置一样是**独立的一份**，直接改它即可，没有生成脚本。它的规则段与 `openclash.ini` 内容相同、分组结构与 `jichang-rules.ini` 相同，但三份互不派生：改任一份都不会自动同步到另外两份。所以调整「所有 Clash 配置都该改」的东西（新增规则源、改优先级、换 base 模板）时，记得把同样的改动也过一遍其余同类配置。
 
