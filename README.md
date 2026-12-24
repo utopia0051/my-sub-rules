@@ -364,6 +364,10 @@ OpenClash 是 OpenWrt 上的 mihomo 内核插件。有三份配置可选：
 > 7. **改完务必跑一遍自检**：`python scripts/check-encoding.py`（Windows 上想看中文报告先设 `$env:PYTHONUTF8="1"`）。它会检查 UTF-8 合法性、BOM、替换字符、连续半角问号、LF 行尾与文件末尾换行，并逐条核对每个 `ruleset=` 的分组名在同文件的 `custom_proxy_group=` 里有定义、引用的 `rules/` 文件在仓库里真实存在。退出码非 0 就说明有问题，不要 push。
 > 8. **`ruleset=` 行数是有上限的，加规则时留意自检里的 WARNINGS**。subconverter 的 `max_allowed_rulesets` 默认 64，超限会**静默丢弃整份远程配置**（详见上面「使用方法」里那段说明）。自检脚本按 60 提醒、64 硬线：本仓库目标后端已设 `0`，所以超限只报 warning（脚本里 `BACKEND_RULESET_LIMIT_LIFTED = True`）；换后端或容器被重建后请改成 `False`，或临时跑 `python scripts/check-encoding.py --strict-ruleset` 当错误处理。想压行数的办法是把内联条目合并进 `.list`（如 11 条 `DST-PORT` 合成一张表能省 10 行），代价是多一次 HTTP 拉取。
 
+### Tailscale 分流
+
+`rules/tunnel-direct.list` 保留 Tailscale 的 `SRC-PORT,41641` WireGuard 规则，并增加 `DOMAIN-SUFFIX,tailscale.com` 与 `DOMAIN-SUFFIX,tailscale.io`，覆盖控制面、登录、日志与动态 DERP 主机名。规则参考 [Aethersailor/Custom_OpenClash_Rules](https://github.com/Aethersailor/Custom_OpenClash_Rules) 的 `Custom_Direct.list`；使用后缀规则而不维护逐个 DERP 主机名，避免静态节点清单过期。`base/clash_base.yml` 同时把这两个后缀加入 `fake-ip-filter`，让 DNS 返回真实地址。Fake-IP 排除处理 DNS 映射，DIRECT 规则处理流量出口；两者作用不同。所有现有订阅配置已引用 `tunnel-direct.list`，无需再加新 ruleset 引用。
+
 ## 致谢
 
 社区规则来自 blackmatrix7、LM-Firefly、Loyalsoldier、ACL4SSR、Accademia、cmliu、[VPSDance/ai-proxy-rules](https://github.com/VPSDance/ai-proxy-rules)（AI 分流）等，完整来源见 rules/mirror/MANIFEST.txt。

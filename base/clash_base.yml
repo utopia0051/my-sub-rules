@@ -261,6 +261,9 @@ dns:
     - "+.m2m"
     - "+.test"
     - "+.ts.net"
+    # Tailscale control plane and DERP should resolve to real addresses.
+    - "+.tailscale.com"
+    - "+.tailscale.io"
     - "+.3gppnetwork.org"
     # 开发 / DDNS / 泛域名解析服务
     - "+.docker.io"

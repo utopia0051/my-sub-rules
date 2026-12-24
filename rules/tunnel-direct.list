@@ -31,6 +31,9 @@ IP-CIDR,198.41.192.0/24,no-resolve
 IP-CIDR,198.41.200.0/24,no-resolve
 
 # --- Tailscale ---
+#   Cover control plane, login, logs, and dynamically named DERP hosts.
+DOMAIN-SUFFIX,tailscale.com
+DOMAIN-SUFFIX,tailscale.io
 #   41641 是 tailscaled 的 WireGuard 监听端口。注意这是 SRC-PORT（源端口）——
 #   本仓库其余全部是 DST-PORT，这是唯一一条源端口规则。
 #   走代理会导致 NAT 打洞失败，节点间退化为 DERP 中继转发。
